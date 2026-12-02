@@ -19,6 +19,19 @@ use cosmic_applet_mare::i18n;
 use i18n_embed::LanguageLoader;
 use i18n_embed::unic_langid::LanguageIdentifier;
 
+/// The loader is one per process, and `cargo test` runs these tests on
+/// several threads of one process: a test that selects French can run
+/// between another's selecting English and its check. A test that selects a
+/// language and then looks at what is current holds this while it does.
+/// (nextest runs each test in a process of its own, where none of this
+/// matters; the coverage job uses `cargo test`.)
+static SELECTING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Take [`SELECTING`], whether or not a test that held it panicked.
+fn selecting() -> std::sync::MutexGuard<'static, ()> {
+    SELECTING.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 // ===========================================================================
 // LANGUAGE_LOADER static
 // ===========================================================================
@@ -40,11 +53,13 @@ mod language_loader {
         assert!(!current.to_string().is_empty(), "current language should not be empty after fallback loading");
     }
 
+    /// What is *current* is whatever a test last selected, in any order, so
+    /// this asks for the fallback itself.
     #[test]
-    fn language_loader_current_language_is_english_fallback() {
+    fn language_loader_fallback_language_is_english() {
         let loader = &*i18n::LANGUAGE_LOADER;
-        let lang = loader.current_language();
-        // The fallback in the i18n/en/ directory should make "en" the default
+        let lang = loader.fallback_language();
+        // i18n.toml names "en", the i18n/en/ directory
         assert_eq!(lang.language.as_str(), "en", "fallback language should be English, got {:?}", lang);
     }
 
@@ -120,6 +135,7 @@ mod init_fn {
 
     #[test]
     fn init_with_multiple_languages_does_not_panic() {
+        let _selecting = selecting();
         let langs = vec![lang("fr"), lang("de"), lang("en")];
         i18n::init(&langs);
     }
@@ -136,6 +152,7 @@ mod init_fn {
 
     #[test]
     fn init_with_english_preserves_english_as_current() {
+        let _selecting = selecting();
         let langs = vec![lang("en")];
         i18n::init(&langs);
         let loader = &*i18n::LANGUAGE_LOADER;
