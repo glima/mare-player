@@ -16,6 +16,7 @@
 //! 10. [Where things are kept](#where-things-are-kept)
 //! 11. [What leaves the machine](#what-leaves-the-machine)
 //! 12. [The modules](#the-modules)
+//! 13. [What the program weighs](#what-the-program-weighs)
 //!
 //! # In one picture
 //!
@@ -197,7 +198,41 @@
 //!
 //! [`AppModel`] is one struct with everything in it, about 125 fields. It
 //! is flat on purpose: a handler borrows the whole of it, so there are no
-//! borrow puzzles between parts. The fields fall into groups.
+//! borrow puzzles between parts. What it holds that has a life of its own:
+//!
+//! ```mermaid
+//! classDiagram
+//!     class AppModel {
+//!         view_state ViewState
+//!         nav_stack Vec~NavEntry~
+//!         config Config
+//!         user_profile Option~UserProfile~
+//!         playback_queue Vec~Track~
+//!         playback_state PlaybackState
+//!         now_playing Option~NowPlaying~
+//!         current_play Option~InProgressPlay~
+//!     }
+//!     AppModel o-- TidalAppClient : tidal_client
+//!     AppModel *-- MediaPlayer : media_player or video_player
+//!     AppModel *-- VideoWindowChild : video_window
+//!     AppModel *-- PlayHistory : play_history
+//!     AppModel *-- HandleCache : loaded_images
+//!     AppModel o-- ImageCache : image_cache
+//!     AppModel o-- Db : cache_db
+//!     AppModel *-- VisualizerState : visualizer_state
+//!     AppModel o-- MprisHandle : mpris_handle
+//!     TidalAppClient *-- AuthManager
+//!     ImageCache o-- Db
+//!     MediaPlayer ..> SharedSpectrumAnalyzer : feeds
+//!     VisualizerState o-- SharedSpectrumAnalyzer : reads
+//! ```
+//!
+//! A filled diamond is owned outright and goes when the model lets go of it:
+//! dropping a [`MediaPlayer`](crate::playback::MediaPlayer) stops the sound,
+//! dropping a [`VideoWindowChild`](crate::playback::VideoWindowChild) kills
+//! the window. A hollow one is a handle that tasks hold clones of.
+//!
+//! The fields fall into groups.
 //!
 //! | Group | Fields, for example | What it is |
 //! |---|---|---|
@@ -399,6 +434,18 @@
 //!
 //! # Where things are kept
 //!
+//! ```mermaid
+//! flowchart LR
+//!     client["tidal: the client"] <--> keyring[("The keyring: the session")]
+//!     settings["handlers: save_config"] <--> config[("COSMIC config: the settings")]
+//!     views["handlers: view_cache"] <--> vc[("cache.db: view_cache")]
+//!     images["image_cache"] <--> img[("cache.db: image")]
+//!     history["handlers: persist_play_history"] <--> ph[("cache.db: play_history")]
+//!     images --> encoded[("Memory: covers as downloaded")]
+//!     loaded["handlers: ImageLoaded"] --> handles[("Memory: covers ready to draw")]
+//!     shot["handlers: screenshot"] --> pictures[("The Pictures folder")]
+//! ```
+//!
 //! | What | Where | Lost if deleted |
 //! |---|---|---|
 //! | The TIDAL session: tokens and who they are for | The system keyring, service `cosmic-applet-mare`, key `tidal_session` ([`AuthManager`](crate::tidal::auth::AuthManager)) | The sign-in. Nothing else |
@@ -430,13 +477,56 @@
 //! | TIDAL's API | Everything in [`tidal`](crate::guide::tidal): sign-in, the library, search, playback info, favourites, play reports | tidlers, over HTTPS |
 //! | TIDAL's CDNs | Covers, by URLs taken from the API's answers, `https://` only ([`ImageCache`](crate::image_cache::ImageCache)). Audio and video segments | reqwest for covers; GStreamer for media |
 //! | GitHub's API | "What is the latest release?", once per run, unless turned off ([`crate::update_check`]) | reqwest |
-//! | The browser | TIDAL's sign-in page, a song.link page, a release's notes. Opened, not fetched ([`open_in_browser`](crate::helpers::open_in_browser)) | The desktop portal, or `xdg-open` |
+//! | The browser | TIDAL's sign-in page, a song.link page, a release's notes. Opened, not fetched | The `open` crate for the sign-in page; for the rest the desktop portal, or `xdg-open` ([`open_in_browser`](crate::helpers::open_in_browser)) |
 //! | The session bus | An MPRIS player, `org.mpris.MediaPlayer2.Mare` ([`crate::tidal::mpris`]), and the sign-in callback service ([`crate::tidal::login_uri`]) | zbus |
 //!
 //! Nothing listens on a network port. What the session bus can ask of the
 //! player is what MPRIS defines, plus handing over a sign-in callback.
 //!
 //! # The modules
+//!
+//! ```mermaid
+//! flowchart LR
+//!     main --> app
+//!     app --> handlers
+//!     app --> views
+//!     app --> state
+//!     app --> messages
+//!     handlers --> state
+//!     handlers --> messages
+//!     handlers --> tidal
+//!     handlers --> playback
+//!     handlers --> image_cache
+//!     handlers --> cache
+//!     handlers --> update_check
+//!     handlers --> views
+//!     views --> state
+//!     views --> messages
+//!     views --> tidal
+//!     views --> playback
+//!     views --> audio
+//!     state --> tidal
+//!     state --> playback
+//!     state --> image_cache
+//!     state --> cache
+//!     state --> views
+//!     state --> update_check
+//!     messages --> tidal
+//!     messages --> cache
+//!     messages --> update_check
+//!     messages --> handlers
+//!     playback --> audio
+//!     image_cache --> cache
+//! ```
+//!
+//! An arrow is a `use`. Left out, to keep it readable: `config`, `helpers`,
+//! `logging` and `i18n`, which most modules use and which use nothing of
+//! the rest; what `app` names only to build the model at startup; and
+//! `menu`, which the standalone build alone has. Three arrows point up, and
+//! each is one type: `state` holds the visualizer's handles, which live
+//! with its widget in `views`; `messages` carries a finished playlist add,
+//! defined beside its handler; and `handlers` name the id of the list a
+//! view scrolls.
 //!
 //! | Module | What it is |
 //! |---|---|
@@ -454,6 +544,101 @@
 //! | [`crate::update_check`] | Whether a newer release is out |
 //! | [`crate::logging`], [`crate::helpers`], [`crate::i18n`] | The log level changed while running; the clipboard, the browser, small formatting; translations |
 //! | `mare_video_window` | The companion process, a crate of its own in these pages |
+//!
+//! The crates underneath, and what each is for:
+//!
+//! | Crate | What for |
+//! |---|---|
+//! | `libcosmic` | The application framework (iced underneath), the widgets, the theme, the panel applet |
+//! | `tidlers` | TIDAL's API: every request, the OAuth exchanges, the play reporter |
+//! | `gstreamer`, `gstreamer-app`, `gstreamer-video` | Playback: fetching, decoding, output; the PCM tap and the video frames |
+//! | `zbus` | The session bus: the MPRIS player, the sign-in callback, the desktop portal that opens links |
+//! | `keyring` | The system keyring (Secret Service), where the session is |
+//! | `turso` | The embedded database behind the cache |
+//! | `reqwest` (with `rustls`) | Covers, and the update check |
+//! | `image` | Decoding covers, rounding them, the playlist grids, the screenshot |
+//! | `rustfft` | The spectrum the visualizer shows |
+//! | `tokio`, `futures-util` | Tasks, timers, channels, the async mutexes |
+//! | `serde`, `serde_json` | The models as JSON in the cache, the session in the keyring |
+//! | `i18n-embed`, `i18n-embed-fl`, `rust-embed` | Translations, compiled in |
+//! | `tracing`, `tracing-subscriber` | The log |
+//! | `chrono` | Dates: when something was added, played, released |
+//! | `unicode-normalization` | A–Z order that ignores accents |
+//! | `rand` | Shuffle |
+//! | `uuid` | An id for each listen reported |
+//! | `base64`, `serde_urlencoded` | A manifest as a `data:` URI; the authorize URL |
+//! | `dirs`, `open` | Where the cache and the pictures go; opening the sign-in page |
+//! | `parking_lot` | The lock around the spectrum analyzer |
+//! | `pprof`, `signal-hook` | The profiler of debug builds; not in a release |
+//!
+//! `mare-video-window` depends on `gstreamer` alone.
+//!
+//! # What the program weighs
+//!
+//! The applet as installed is 58.1 MiB, of which 42.3 MiB is code (its
+//! `.text` section) and most of the rest is what the code reads rather
+//! than runs: tables, text, and other data that does not change. That was
+//! measured in December 2026, at version 0.3.9, and is a picture of that
+//! day: `just bloat-check` measures it as it is now, from a build that
+//! keeps the names `cargo bloat` tells one crate's code from another's by.
+//!
+//! The code comes from some three hundred and sixty crates. Taken by what
+//! they are for:
+//!
+//! ```mermaid
+//! pie showData title The applet's code, by what it is for (% of .text)
+//!     "The cache database" : 22.9
+//!     "Maré itself" : 11.0
+//!     "Rust's standard library" : 9.2
+//!     "The web" : 9.1
+//!     "D-Bus" : 8.0
+//!     "Windows, Wayland and X11" : 8.0
+//!     "The toolkit" : 6.3
+//!     "Text" : 6.3
+//!     "Pictures" : 5.5
+//!     "Accessibility" : 2.5
+//!     "TIDAL" : 1.6
+//!     "Everything else" : 9.6
+//! ```
+//!
+//! | What for | Share | The crates that are most of it, and the share of each |
+//! |---|---|---|
+//! | The cache database | 22.9% | `turso_core` 21.1, `turso_parser` 1.5 |
+//! | Maré itself | 11.0% | `cosmic_applet_mare` |
+//! | Rust's standard library | 9.2% | `std` |
+//! | The web: TLS, HTTP, and what runs the tasks | 9.1% | `aws_lc_sys` 3.0, `reqwest` 1.1, `rustls` 1.1, `h2` 0.8, `tokio` 0.7, `futures_util` 0.4, `hyper_util` 0.3 |
+//! | D-Bus: MPRIS, the keyring, the desktop's portals | 8.0% | `zbus` 6.6, `dbus` 0.5, `zvariant` 0.4 |
+//! | Windows, Wayland and X11 | 8.0% | `iced_winit` 1.6, `winit_wayland` 1.1, `winit_x11` 1.1, `wayland_client` 0.8, `clipboard_wayland` 0.5, `wayland_protocols` 0.5 |
+//! | The toolkit: libcosmic and iced | 6.3% | `cosmic` 1.3, `cosmic_theme` 1.3, `taffy` 0.7, `ron` 0.5, `cosmic_config` 0.5, `iced_widget` 0.5, `iced_tiny_skia` 0.3 |
+//! | Text: fonts, shaping, translations | 6.3% | `harfrust` 1.0, `skrifa` 0.9, `read_fonts` 0.7, `rustybuzz` 0.7, `cosmic_text` 0.5, `zeno` 0.4 |
+//! | Pictures: decoding them, and drawing SVG | 5.5% | `image` 1.0, `usvg` 0.9, `tiny_skia` 0.9, `zune_jpeg` 0.4, `image_webp` 0.4, `resvg` 0.3 |
+//! | Accessibility | 2.5% | `accesskit_unix` 1.9, `accesskit_consumer` 0.3 |
+//! | TIDAL | 1.6% | `tidlers` |
+//! | Everything else | 9.6% | The regex engine 2.2 (`regex_automata`, `regex_syntax`, `aho_corasick`), small crates none over 0.7, and the 2.5 that `cargo bloat` gives to no crate |
+//!
+//! `just bloat-check` names the thirty largest crates; `cargo bloat
+//! --profile release-bloat --crates -n 0` names them all, which is what the
+//! shares above were added up from. They are `cargo bloat`'s best guess, as
+//! it says itself: code made from one crate's generics for another's types
+//! has no one owner.
+//!
+//! What stands out:
+//!
+//! - **The cache database is the largest single part**, more than a fifth
+//!   of the code and twice what Maré itself adds. It is a whole SQL engine,
+//!   and the cache asks little of it: three small tables
+//!   ([`crate::cache`]).
+//! - **Playing music is next to nothing**, 0.1%: GStreamer is the system's,
+//!   loaded when the program runs, and no part of it. The spectrum
+//!   analyzer's FFT is another 0.3%.
+//! - **About 2% is for X11** (`winit_x11`, `x11rb`, `x11_dl`), which an
+//!   applet in COSMIC's panel never uses.
+//!
+//! The standalone window is 64.1 MiB installed, with 46.8 MiB of code. The
+//! difference is drawing on the GPU, which only that build has: 8.4% of its
+//! code (`naga` 3.9, `wgpu_core` 2.1, `wgpu_hal` 1.1, `iced_wgpu` 0.5),
+//! about 4 MiB. Everything else is the same code in both, so each of the
+//! other shares is a little smaller there.
 
 #[allow(unused_imports)] // For the links above.
 use crate::messages::Message;

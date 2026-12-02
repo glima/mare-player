@@ -99,6 +99,21 @@
 //!
 //! # What the tests stand on
 //!
+//! ```mermaid
+//! flowchart LR
+//!     handler["A handler test"] --> model["A real AppModel, from init"]
+//!     cache["A cache test"] --> memory["Db on :memory:"]
+//!     image["An image cache test"] --> memory
+//!     image --> https["An HTTPS server on loopback, with its own certificate"]
+//!     client["A client test"] --> json["JSON shaped like TIDAL's"]
+//!     json --> types["tidlers' types"]
+//!     types --> models["The models"]
+//!     paging["A paging test"] --> closures["Closures playing TIDAL's part"]
+//!     widget["A widget test"] --> renderer["iced, with the CPU renderer"]
+//!     engine["An engine test"] --> gst["GStreamer, with a test source"]
+//!     never(["Never: TIDAL, the keyring, the session bus"])
+//! ```
+//!
 //! Nothing of TIDAL's, nothing on the network beyond the loopback
 //! interface, and nothing that is written outside the test.
 //!

@@ -31,6 +31,33 @@
 //!
 //! # The rules, at a glance
 //!
+//! ```mermaid
+//! mindmap
+//!   root((The rules))
+//!     The loop
+//!       Views read and handlers change
+//!       A handler does not wait
+//!       The UI thread never locks the client
+//!       A late answer is dropped
+//!     What is kept
+//!       The cache first and TIDAL after
+//!       The cache can be lost but not the history
+//!       No music on disk
+//!     What is told
+//!       The session in the keyring only
+//!       No token in a log
+//!       Pictures over https only
+//!     What plays
+//!       One engine for tracks and videos
+//!       The badge shows what was served
+//!       Only unavailable skips a track
+//!     How it is built
+//!       No panic in src
+//!       Every item documented
+//!       Every string in every language
+//!       Dependencies compatible with GPL 3.0
+//! ```
+//!
 //! | Rule | Held by |
 //! |---|---|
 //! | Views read the model; only handlers change it | `view` takes `&self`; [`crate::views`] imports nothing from [`crate::handlers`] |
@@ -207,7 +234,8 @@
 //! threads and hundreds of megabytes, for lists, covers and a few bars.
 //! iced's CPU renderer, which the stock COSMIC applets use, draws the same
 //! content for far less. The reasoning is beside the `wgpu` feature in
-//! `Cargo.toml`.
+//! `Cargo.toml`. The applet is also the smaller for it, by some 6 MiB
+//! ([`architecture`](crate::guide::architecture#what-the-program-weighs)).
 //!
 //! It has a consequence for the tests: the ones that lay out real widgets
 //! need a renderer, and run only in the build whose renderer is the CPU

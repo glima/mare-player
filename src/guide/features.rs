@@ -29,6 +29,8 @@
 //!   [The settings](#the-settings) · [Update notice](#update-notice) ·
 //!   [Banners](#banners) · [Languages](#languages) ·
 //!   [For whoever debugs it](#for-whoever-debugs-it)
+//! - **And what it tells others:**
+//!   [What is asked of whom](#what-is-asked-of-whom)
 //!
 //! # Two ways to run it
 //!
@@ -413,6 +415,36 @@
 //!   `/tmp/mare-flamegraph.svg`.
 //!
 //! *Code:* `src/main.rs`, [`AppModel::handle_take_screenshot`].
+//!
+//! # What is asked of whom
+//!
+//! Whatever is asked of a server is seen by that server. These are all of
+//! them: there is no telemetry, and nothing listens on the network.
+//!
+//! - **TIDAL** sees what an account does in any TIDAL player: what is
+//!   opened, the words searched for, what is liked and followed, and each
+//!   stream as it is asked for. It is also told of each listen that
+//!   counted, with the album, playlist, mix or artist it was played from.
+//!   The password never passes through the player: signing in is on TIDAL's
+//!   own page, in the browser.
+//! - **TIDAL's image and media servers** are asked for covers when a row
+//!   that shows one comes into view, over `https` only, and for the audio
+//!   or video of what is played, by GStreamer. A cover is then kept on this
+//!   machine, and not asked for again for as long as it is.
+//! - **GitHub** is asked once per run what the player's latest release is.
+//!   The request says which version of Maré is asking and carries nothing of
+//!   the account. It can be turned off in the settings.
+//! - **song.link** hears of a track or an album only when it is shared: the
+//!   share link is opened in the browser as well as copied, and the page
+//!   it leads to is song.link's. A music video's link is TIDAL's own.
+//!
+//! On this machine, the session is in the system keyring; what was played,
+//! the last answers of each view and the covers are in the cache database;
+//! and the settings are in COSMIC's config. Anything on the session bus can
+//! see what is playing and steer it, which is what MPRIS is for.
+//!
+//! *Code:* [`architecture`](crate::guide::architecture#what-leaves-the-machine),
+//! [`tidal`](crate::guide::tidal#what-is-reported-back).
 
 #[allow(unused_imports)] // For the links above.
 use crate::{messages::Message, state::AppModel};
