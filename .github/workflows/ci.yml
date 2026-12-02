@@ -43,11 +43,7 @@ jobs:
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
 
       # Each tool below is installed by one release of install-action, pinned
-      # by commit with its version beside it, which Dependabot moves. (Pinned
-      # to the action's per-tool tags instead, as these were, nothing ever
-      # moves them: cargo-llvm-cov stayed at 0.8.5, which cannot read the
-      # build directory Cargo 1.100 lays out, and reported 5% coverage where
-      # the tests cover 48%.)
+      # by commit with its version beside it, which Dependabot moves.
       - name: Install cargo-nextest
         uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
