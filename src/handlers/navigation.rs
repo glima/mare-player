@@ -212,16 +212,10 @@ impl AppModel {
         self.view_state = ViewState::Settings;
 
         // Trigger loading of the profile picture if we have one
-        let client = self.tidal_client.blocking_lock();
-        if let crate::tidal::auth::AuthState::Authenticated { profile } = client.auth_state()
-            && let Some(pic_url) = &profile.picture_url
-        {
-            let urls = vec![pic_url.clone()];
-            drop(client);
-            return self.load_images_for_urls(urls);
+        match self.user_profile.as_ref().and_then(|profile| profile.picture_url.clone()) {
+            Some(picture_url) => self.load_images_for_urls(vec![picture_url]),
+            None => Task::none(),
         }
-        drop(client);
-        Task::none()
     }
 
     /// Handle show playlists view

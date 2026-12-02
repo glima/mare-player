@@ -14,7 +14,6 @@ use crate::config::{AudioQuality, LogLevel};
 use crate::fl;
 use crate::messages::Message;
 use crate::state::AppModel;
-use crate::tidal::auth::AuthState;
 use crate::views::components::back_button;
 
 /// Available audio quality options
@@ -32,13 +31,7 @@ impl AppModel {
             .spacing(8)
             .align_y(Alignment::Center);
 
-        let (_is_authenticated, user_profile) = {
-            let client = self.tidal_client.blocking_lock();
-            match client.auth_state() {
-                AuthState::Authenticated { profile } => (true, Some(profile.clone())),
-                _ => (false, None),
-            }
-        };
+        let user_profile = &self.user_profile;
 
         // Audio quality section
         let current_quality = self.config.audio_quality;

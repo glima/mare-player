@@ -506,6 +506,14 @@ impl TidalAppClient {
         self.auth_manager.state()
     }
 
+    /// Who is signed in, if anyone is.
+    pub fn profile(&self) -> Option<&UserProfile> {
+        match self.auth_manager.state() {
+            AuthState::Authenticated { profile } => Some(profile),
+            _ => None,
+        }
+    }
+
     /// Queue a finished listen on `reporter`, sent with the session's current
     /// access token. Returns whether it was queued.
     ///

@@ -13,7 +13,7 @@ use tokio::sync::Mutex;
 
 use crate::config::{AudioQuality, Config, LogLevel, SortKey};
 use crate::handlers::data::playlists::PlaylistAdd;
-use crate::tidal::auth::LoginRequest;
+use crate::tidal::auth::{LoginRequest, UserProfile};
 use crate::tidal::client::{PlaybackFailure, PlaybackUrl};
 use crate::tidal::models::{
     Album, Artist, ExplorePage, ExploreTarget, FeedActivity, Mix, PlaybackSource, Playlist, SearchCategory, SearchResults, Track,
@@ -64,10 +64,11 @@ pub enum Message {
     LoginUriServiceStarted(Result<Arc<Mutex<tokio::sync::mpsc::UnboundedReceiver<String>>>, String>),
     /// The browser handed us a `tidal://login/auth?code=…` URI
     LoginCallbackUri(String),
-    /// Login flow completed
-    LoginComplete(Result<(), String>),
-    /// Session restore attempted
-    SessionRestored(Result<bool, String>),
+    /// The login flow completed: who signed in, or why it failed.
+    LoginComplete(Result<UserProfile, String>),
+    /// A session restore was attempted: who the restored session is for,
+    /// `None` if there was no session to restore, or why it failed.
+    SessionRestored(Result<Option<UserProfile>, String>),
     /// Log out the user
     Logout,
 

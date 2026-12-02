@@ -58,7 +58,9 @@
 //!   [`AppModel::handle_session_restored`] tries once more after 5 seconds,
 //!   and if that fails too shows the sign-in view with the error, the
 //!   session still in the keyring for the next start.
-//! - On success [`AppModel::enter_main_view`] asks the cache for the library
+//! - On success the model takes a copy of who is signed in
+//!   ([`AppModel::user_profile`]), which is what the settings show, and
+//!   [`AppModel::enter_main_view`] asks the cache for the library
 //!   as it was last seen and TIDAL for it as it is now, both at once: five
 //!   cache reads ([`AppModel::restore_cached_api_data`]) and five loads
 //!   (playlists, albums, favourite tracks, followed artists, mixes).
@@ -538,8 +540,9 @@
 //!
 //! # Signing out
 //!
-//! [`AppModel::handle_logout`] drops the client's session, deletes it from
-//! the keyring ([`TidalAppClient::logout`]), and starts a new sign-in. What
+//! [`AppModel::handle_logout`] forgets who was signed in, drops the
+//! client's session, deletes it from the keyring
+//! ([`TidalAppClient::logout`]), and starts a new sign-in. What
 //! is known of which tracks have no radio is forgotten, and a radio on its
 //! way is disowned. The library in the model and the cache database are
 //! left as they are; the next account's loads replace them.

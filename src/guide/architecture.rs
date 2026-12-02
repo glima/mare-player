@@ -201,7 +201,7 @@
 //!
 //! | Group | Fields, for example | What it is |
 //! |---|---|---|
-//! | The session | [`tidal_client`](AppModel::tidal_client), [`login_request`](AppModel::login_request), [`session_restore_attempted`](AppModel::session_restore_attempted) | The one TIDAL client, behind a mutex, and where a sign-in stands |
+//! | The session | [`tidal_client`](AppModel::tidal_client), [`user_profile`](AppModel::user_profile), [`login_request`](AppModel::login_request), [`session_restore_attempted`](AppModel::session_restore_attempted) | The one TIDAL client, behind a mutex, who is signed in, and where a sign-in stands |
 //! | Where the user is | [`view_state`](AppModel::view_state), [`nav_stack`](AppModel::nav_stack), [`list_offset`](AppModel::list_offset), [`explore_stack`](AppModel::explore_stack) | The view on show, the way back, and how far its list is scrolled |
 //! | The library | [`user_playlists`](AppModel::user_playlists), [`user_albums`](AppModel::user_albums), [`user_favorite_tracks`](AppModel::user_favorite_tracks), [`user_followed_artists`](AppModel::user_followed_artists), [`user_mixes`](AppModel::user_mixes) | What was loaded of the account's collection, and the id sets ([`favorite_track_ids`](AppModel::favorite_track_ids)) that say what a heart shows |
 //! | What a detail view shows | `selected_*`, [`search_results`](AppModel::search_results), [`explore_page`](AppModel::explore_page), [`feed_activities`](AppModel::feed_activities) | The album, artist, playlist, mix, radio, lyrics or credits last opened. Kept when the view is left, so going back needs no request |
@@ -390,12 +390,13 @@
 //! answered one after the other. The session inside is behind a second
 //! mutex, which is what lets a token be refreshed in the middle of a call.
 //!
-//! **Where the UI thread takes that lock.** The settings read the profile
-//! from the client, when they are opened and again each time their view is
-//! drawn, and the end of a listen queues its report. All three use
-//! `blocking_lock`, so each waits for a request that is under way. They
-//! are the exceptions to the first row of the table, and candidates for a
-//! copy of the profile in the model and for a task.
+//! **Where the UI thread takes that lock.** In one place: the end of a
+//! listen queues its report with `blocking_lock`, so a stop or a change of
+//! track waits for a request that is under way. It is the exception to the
+//! first row of the table, and a candidate for a task. Nothing else on the
+//! UI thread asks the client anything: what a view needs of it is copied
+//! into the model when it changes, as the signed-in profile is
+//! ([`AppModel::user_profile`]).
 //!
 //! # Where things are kept
 //!

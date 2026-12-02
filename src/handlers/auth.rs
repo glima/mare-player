@@ -10,7 +10,22 @@ use cosmic::prelude::*;
 use crate::fl;
 use crate::messages::Message;
 use crate::state::{AppModel, ViewState};
-use crate::tidal::auth::LoginRequest;
+use crate::tidal::auth::{LoginRequest, UserProfile};
+use crate::tidal::client::TidalAppClient;
+
+/// What a task reports if the client says it is signed in and yet holds no
+/// profile. The client sets the two together, so this is not expected.
+const NO_PROFILE: &str = "Signed in, but the client holds no profile";
+
+/// Restore the stored session, if there is one, and say who it is for:
+/// `None` when there was no session to restore. Runs in a task, with the
+/// client's lock held.
+async fn restore_session_as(client: &mut TidalAppClient) -> Result<Option<UserProfile>, String> {
+    if !client.try_restore_session().await.map_err(|e| e.to_string())? {
+        return Ok(None);
+    }
+    client.profile().cloned().map(Some).ok_or_else(|| NO_PROFILE.to_string())
+}
 
 // =============================================================================
 // Task Helper Methods
@@ -26,7 +41,7 @@ impl AppModel {
                 let mut client = client.lock().await;
                 // Apply configured audio quality before restoring session
                 client.set_audio_quality(audio_quality).await;
-                client.try_restore_session().await.map_err(|e| e.to_string())
+                restore_session_as(&mut client).await
             },
             |result| cosmic::Action::App(Message::SessionRestored(result)),
         )
@@ -53,7 +68,9 @@ impl AppModel {
         Task::perform(
             async move {
                 let mut client = client.lock().await;
-                client.complete_login(&redirect_url).await.map_err(|e| e.to_string())
+                client.complete_login(&redirect_url).await.map_err(|e| e.to_string())?;
+                // A completed login leaves the client signed in.
+                client.profile().cloned().ok_or_else(|| NO_PROFILE.to_string())
             },
             |result| cosmic::Action::App(Message::LoginComplete(result)),
         )
@@ -145,12 +162,13 @@ impl AppModel {
     }
 
     /// Handle the login flow completing
-    pub fn handle_login_complete(&mut self, result: Result<(), String>) -> Task<cosmic::Action<Message>> {
+    pub fn handle_login_complete(&mut self, result: Result<UserProfile, String>) -> Task<cosmic::Action<Message>> {
         tracing::info!("LoginComplete received with result: {:?}", result.is_ok());
         self.is_loading = false;
         match result {
-            Ok(()) => {
+            Ok(profile) => {
                 tracing::info!("Login successful! Transitioning to Main view");
+                self.user_profile = Some(profile);
                 self.login_request = None;
                 self.login_redirect_url.clear();
                 self.enter_main_view()
@@ -206,14 +224,16 @@ impl AppModel {
     }
 
     /// Handle session restored result
-    pub fn handle_session_restored(&mut self, result: Result<bool, String>) -> Task<cosmic::Action<Message>> {
+    pub fn handle_session_restored(&mut self, result: Result<Option<UserProfile>, String>) -> Task<cosmic::Action<Message>> {
         self.is_loading = false;
         match result {
-            Ok(true) => {
+            Ok(Some(profile)) => {
+                self.user_profile = Some(profile);
                 self.error_message = None;
                 self.enter_main_view()
             }
-            Ok(false) => {
+            Ok(None) => {
+                self.user_profile = None;
                 self.view_state = ViewState::Login;
                 Task::none()
             }
@@ -231,7 +251,7 @@ impl AppModel {
                         tokio::time::sleep(std::time::Duration::from_secs(5)).await;
                         let mut c = client.lock().await;
                         c.set_audio_quality(aq).await;
-                        c.try_restore_session().await.map_err(|e| e.to_string())
+                        restore_session_as(&mut c).await
                     },
                     |r| cosmic::Action::App(Message::SessionRestored(r)),
                 )
@@ -246,6 +266,7 @@ impl AppModel {
 
     /// Handle logout
     pub fn handle_logout(&mut self) -> Task<cosmic::Action<Message>> {
+        self.user_profile = None;
         self.unavailable_radio_tracks = Default::default();
         self.track_radio_loading = false;
         self.track_radio_request_version = self.track_radio_request_version.wrapping_add(1);
@@ -258,5 +279,57 @@ impl AppModel {
             |_| cosmic::Action::App(Message::ShowMain),
         )
         .chain(Task::done(cosmic::Action::App(Message::StartLogin)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cosmic::Application as _;
+
+    /// Someone to be signed in as, with a picture.
+    fn profile() -> UserProfile {
+        UserProfile {
+            first_name: Some("Ada".to_string()),
+            picture_url: Some("https://resources.tidal.com/images/a/b/c/210x210.jpg".to_string()),
+            ..Default::default()
+        }
+    }
+
+    // `AppModel::init` starts tidlers' play reporter, which needs a runtime.
+    #[tokio::test]
+    async fn the_model_keeps_who_is_signed_in_until_they_sign_out() {
+        let (mut app, startup) = AppModel::init(cosmic::Core::default(), ());
+        drop(startup);
+        assert_eq!(app.user_profile, None);
+
+        drop(app.handle_session_restored(Ok(None)));
+        assert_eq!((app.user_profile.clone(), app.view_state.clone()), (None, ViewState::Login), "no session to restore");
+
+        drop(app.handle_session_restored(Ok(Some(profile()))));
+        assert_eq!((app.user_profile.clone(), app.view_state.clone()), (Some(profile()), ViewState::Main));
+
+        drop(app.handle_logout());
+        assert_eq!(app.user_profile, None);
+
+        drop(app.handle_login_complete(Err("the code was already spent".to_string())));
+        assert_eq!(app.user_profile, None, "a failed login signs nobody in");
+        drop(app.handle_login_complete(Ok(profile())));
+        assert_eq!((app.user_profile.clone(), app.view_state.clone()), (Some(profile()), ViewState::Main));
+    }
+
+    /// A task holds the client's lock for as long as its request to TIDAL
+    /// takes. Opening and drawing the settings must not wait for it.
+    #[tokio::test]
+    async fn the_settings_open_and_draw_while_a_request_holds_the_client() {
+        let (mut app, startup) = AppModel::init(cosmic::Core::default(), ());
+        drop(startup);
+        drop(app.handle_session_restored(Ok(Some(profile()))));
+
+        let client = app.tidal_client.clone();
+        let _request_in_flight = client.lock().await;
+        assert!(app.handle_show_settings().units() > 0, "the profile picture is asked for");
+        assert_eq!(app.view_state, ViewState::Settings);
+        drop(app.view_settings());
     }
 }

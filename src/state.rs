@@ -20,7 +20,7 @@ use crate::config::Config;
 use crate::image_cache::ImageCache;
 #[cfg(not(feature = "panel-applet"))]
 use crate::menu::TidalMenuAction;
-use crate::tidal::auth::LoginRequest;
+use crate::tidal::auth::{LoginRequest, UserProfile};
 use crate::tidal::client::TidalAppClient;
 use crate::tidal::models::{
     Album, Artist, ArtistRow, ExplorePage, ExploreRow, FeedActivity, FeedRow, Mix, Playlist, SearchCategory, SearchResults,
@@ -225,6 +225,12 @@ pub struct AppModel {
     pub(crate) config: Config,
     /// The TIDAL client
     pub(crate) tidal_client: Arc<Mutex<TidalAppClient>>,
+    /// Who is signed in, if anyone is: a copy of the profile the client
+    /// holds, taken when a session is restored or a login completes and
+    /// dropped on logout. The settings read it from here, because reading it
+    /// from the client means taking the client's lock on the UI thread, which
+    /// waits for whatever request is in flight.
+    pub(crate) user_profile: Option<UserProfile>,
     /// Current view state
     pub(crate) view_state: ViewState,
     /// Pending PKCE login (during the login flow)

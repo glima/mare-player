@@ -106,6 +106,7 @@ impl cosmic::Application for AppModel {
             popup: None,
             configured_popup: None,
             tidal_client: Arc::new(Mutex::new(client)),
+            user_profile: None,
             play_history,
             track_list_arc: Arc::from([]),
             history_filter_visible: false,
@@ -627,6 +628,17 @@ impl cosmic::Application for AppModel {
                     tracing::info!("update() received: VideoUrlReceived(Ok({track}, HLS))")
                 }
                 Err(e) => tracing::info!("update() received: VideoUrlReceived(Err: {e})"),
+            },
+            // These carry the signed-in user's profile (name, email), which
+            // has no place in a log that ends up in bug reports.
+            Message::SessionRestored(res) => match res {
+                Ok(Some(_)) => tracing::info!("update() received: SessionRestored(Ok(restored))"),
+                Ok(None) => tracing::info!("update() received: SessionRestored(Ok(no session))"),
+                Err(e) => tracing::info!("update() received: SessionRestored(Err: {e})"),
+            },
+            Message::LoginComplete(res) => match res {
+                Ok(_) => tracing::info!("update() received: LoginComplete(Ok)"),
+                Err(e) => tracing::info!("update() received: LoginComplete(Err: {e})"),
             },
             // Log important messages at info level
             msg => tracing::info!("update() received: {:?}", msg),
