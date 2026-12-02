@@ -51,7 +51,7 @@ impl AppModel {
                 virtual_list_row(build_profile_artist_row(loaded_images, artist), 2)
             });
 
-            widget::Column::new().push(count_label).push(scrollable_element(list)).spacing(4).into()
+            widget::Column::new().push(count_label).push(scrollable_element(list, self.list_reports_scroll())).spacing(4).into()
         };
 
         let mut col = widget::Column::new().push(header).spacing(12).padding(12).width(Length::Fill);

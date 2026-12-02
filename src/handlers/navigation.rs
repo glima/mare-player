@@ -115,6 +115,41 @@ impl AppModel {
     #[cfg(not(feature = "panel-applet"))]
     pub fn handle_popup_closed(&mut self, _id: Id) {}
 
+    /// A window got its first configure. If it is the popup, its list may
+    /// now report its scrolling (see [`Self::list_reports_scroll`]). The list
+    /// is a fresh one at the top, which its first report used to say.
+    #[cfg(feature = "panel-applet")]
+    pub fn handle_popup_opened(&mut self, id: Id) {
+        if self.popup == Some(id) {
+            self.configured_popup = Some(id);
+            self.list_offset = 0.0;
+        }
+    }
+
+    /// In standalone mode there is no popup — this is a no-op.
+    #[cfg(not(feature = "panel-applet"))]
+    pub fn handle_popup_opened(&mut self, _id: Id) {}
+
+    /// Whether the view's list reports its scrolling (`on_scroll`), which
+    /// going back uses to return to where the list was.
+    ///
+    /// Not in a popup the compositor has not configured yet. A scrollable
+    /// reports its offset on its first layout, even at the top, and the
+    /// update and redraw that report causes can come before the configure.
+    /// libcosmic's tiny_skia renderer then panics (`Create pixel map`,
+    /// pop-os/libcosmic#1491), at fractional scales. Remove this once a
+    /// libcosmic with a fix for that, such as pop-os/iced#416, is in use.
+    #[cfg(feature = "panel-applet")]
+    pub(crate) fn list_reports_scroll(&self) -> bool {
+        self.popup.is_some() && self.configured_popup == self.popup
+    }
+
+    /// The standalone window has no popup to wait for.
+    #[cfg(not(feature = "panel-applet"))]
+    pub(crate) fn list_reports_scroll(&self) -> bool {
+        true
+    }
+
     // =========================================================================
     // The nav stack
     // =========================================================================
@@ -699,6 +734,43 @@ mod tests {
     use crate::state::{AppModel, ViewState};
     use crate::tidal::models::{Album, Track};
     use cosmic::Application;
+
+    /// Until the compositor configures the popup, its list reports no
+    /// scrolling (libcosmic#1491); a popup opened anew waits for its own
+    /// configure, and starts with its list at the top.
+    #[cfg(feature = "panel-applet")]
+    #[tokio::test]
+    async fn a_popup_list_reports_scrolling_once_the_popup_is_configured() {
+        use cosmic::iced::window::Id;
+        let (mut app, startup) = AppModel::init(cosmic::Core::default(), ());
+        drop(startup);
+        assert!(!app.list_reports_scroll(), "no popup");
+
+        let first = Id::unique();
+        app.popup = Some(first);
+        app.list_offset = 300.0;
+        assert!(!app.list_reports_scroll(), "not configured yet");
+        // Another window, such as the button on the panel.
+        app.handle_popup_opened(Id::unique());
+        assert!(!app.list_reports_scroll());
+        assert_eq!(app.list_offset, 300.0);
+        app.handle_popup_opened(first);
+        assert!(app.list_reports_scroll());
+        assert_eq!(app.list_offset, 0.0, "a fresh list is at the top");
+
+        app.handle_popup_closed(first);
+        assert!(!app.list_reports_scroll());
+        app.popup = Some(Id::unique());
+        assert!(!app.list_reports_scroll(), "a new popup waits for its own configure");
+    }
+
+    #[cfg(not(feature = "panel-applet"))]
+    #[tokio::test]
+    async fn the_standalone_window_list_always_reports_scrolling() {
+        let (app, startup) = AppModel::init(cosmic::Core::default(), ());
+        drop(startup);
+        assert!(app.list_reports_scroll());
+    }
 
     #[tokio::test]
     async fn going_back_scrolls_each_list_to_where_it_was_left() {

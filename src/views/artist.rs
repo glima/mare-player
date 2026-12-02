@@ -70,7 +70,7 @@ impl AppModel {
             let list = cosmic::iced::widget::list::List::new(&self.artist_rows, move |_index, row| {
                 build_artist_row(loaded_images, window_width, &top_tracks, &top_opts, &videos, &video_opts, row)
             });
-            scrollable_element(list)
+            scrollable_element(list, self.list_reports_scroll())
         };
 
         widget::Column::new().push(header).push(content).spacing(12).padding(12).width(Length::Fill).into()

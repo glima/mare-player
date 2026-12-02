@@ -335,16 +335,18 @@ pub fn branded_title<'a>(big_size: u16) -> Element<'a, Message> {
 
 /// Wrap a content column in a scrollable container that fills available space
 /// in standalone mode, or caps at [`MAX_POPUP_HEIGHT`](super::constants::MAX_POPUP_HEIGHT)
-/// in panel-applet mode.
-pub fn scrollable_list(content: widget::Column<'_, Message, cosmic::Theme>) -> Element<'_, Message> {
+/// in panel-applet mode. `reports_scroll`: see [`list_scrollable`].
+pub fn scrollable_list(content: widget::Column<'_, Message, cosmic::Theme>, reports_scroll: bool) -> Element<'_, Message> {
     #[cfg(feature = "panel-applet")]
     {
         use super::constants::MAX_POPUP_HEIGHT;
-        container(list_scrollable(content.padding([0, 12, 0, 0])).height(Length::Shrink)).max_height(MAX_POPUP_HEIGHT).into()
+        container(list_scrollable(content.padding([0, 12, 0, 0]), reports_scroll).height(Length::Shrink))
+            .max_height(MAX_POPUP_HEIGHT)
+            .into()
     }
     #[cfg(not(feature = "panel-applet"))]
     {
-        list_scrollable(content.padding([0, 12, 0, 0])).height(Length::Fill).into()
+        list_scrollable(content.padding([0, 12, 0, 0]), reports_scroll).height(Length::Fill).into()
     }
 }
 
@@ -354,11 +356,14 @@ pub fn scrollable_list(content: widget::Column<'_, Message, cosmic::Theme>) -> E
 pub static LIST_SCROLL_ID: std::sync::LazyLock<widget::Id> = std::sync::LazyLock::new(widget::Id::unique);
 
 /// A view's list scrollable: named [`LIST_SCROLL_ID`], and reporting its
-/// offset as it scrolls.
+/// offset as it scrolls if `reports_scroll`, which the app decides
+/// ([`AppModel::list_reports_scroll`](crate::state::AppModel::list_reports_scroll)).
 fn list_scrollable<'a>(
     content: impl Into<Element<'a, Message>>,
+    reports_scroll: bool,
 ) -> scrollable::Scrollable<'a, Message, cosmic::Theme, cosmic::Renderer> {
-    scrollable(content).id(LIST_SCROLL_ID.clone()).on_scroll(|viewport| Message::ListScrolled(viewport.absolute_offset().y))
+    let list = scrollable(content).id(LIST_SCROLL_ID.clone());
+    if reports_scroll { list.on_scroll(|viewport| Message::ListScrolled(viewport.absolute_offset().y)) } else { list }
 }
 
 /// Wrap any widget element in a scrollable container.
@@ -366,18 +371,20 @@ fn list_scrollable<'a>(
 /// This is the generic counterpart to [`scrollable_list`] — it accepts an
 /// already-built [`Element`] (e.g. a virtual `List` converted to Element)
 /// and wraps it in the same scrollable + padding + height-capping structure.
-pub fn scrollable_element<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+pub fn scrollable_element<'a>(content: impl Into<Element<'a, Message>>, reports_scroll: bool) -> Element<'a, Message> {
     let elem = content.into();
     #[cfg(feature = "panel-applet")]
     {
         use super::constants::MAX_POPUP_HEIGHT;
-        container(list_scrollable(container(elem).width(Length::Fill).padding([0, 12, 0, 0])).height(Length::Shrink))
-            .max_height(MAX_POPUP_HEIGHT)
-            .into()
+        container(
+            list_scrollable(container(elem).width(Length::Fill).padding([0, 12, 0, 0]), reports_scroll).height(Length::Shrink),
+        )
+        .max_height(MAX_POPUP_HEIGHT)
+        .into()
     }
     #[cfg(not(feature = "panel-applet"))]
     {
-        list_scrollable(container(elem).width(Length::Fill).padding([0, 12, 0, 0])).height(Length::Fill).into()
+        list_scrollable(container(elem).width(Length::Fill).padding([0, 12, 0, 0]), reports_scroll).height(Length::Fill).into()
     }
 }
 
@@ -426,16 +433,26 @@ mod tests {
         widget::Space::new().width(Length::Fill).height(Length::Fixed(40.0)).into()
     }
 
+    /// Scrolling back finds the list by its name, whether or not the list
+    /// reports its scrolling yet (see `list_scrollable`).
     #[test]
     fn a_column_list_scrolls_back_by_its_name() {
-        let list = scrollable_list(widget::Column::with_children((0..50).map(|_| row())));
-        assert_eq!(scrolled_to(list, 400.0), Some(400.0));
+        for reports_scroll in [true, false] {
+            let list = scrollable_list(widget::Column::with_children((0..50).map(|_| row())), reports_scroll);
+            assert_eq!(scrolled_to(list, 400.0), Some(400.0), "reports_scroll: {reports_scroll}");
+        }
     }
 
     #[test]
     fn a_virtual_list_scrolls_back_by_its_name() {
         let content: cosmic::iced::widget::list::Content<u32> = (0..50).collect();
-        let list = cosmic::iced::widget::list::List::new(&content, |_, _| row());
-        assert_eq!(scrolled_to(scrollable_element(list), 400.0), Some(400.0));
+        for reports_scroll in [true, false] {
+            let list = cosmic::iced::widget::list::List::new(&content, |_, _| row());
+            assert_eq!(
+                scrolled_to(scrollable_element(list, reports_scroll), 400.0),
+                Some(400.0),
+                "reports_scroll: {reports_scroll}"
+            );
+        }
     }
 }

@@ -104,6 +104,7 @@ impl cosmic::Application for AppModel {
             core,
             config,
             popup: None,
+            configured_popup: None,
             tidal_client: Arc::new(Mutex::new(client)),
             play_history,
             track_list_arc: Arc::from([]),
@@ -410,6 +411,10 @@ impl cosmic::Application for AppModel {
             subs.push(time::every(std::time::Duration::from_millis(interval)).map(|_| Message::PlaybackTick));
         }
 
+        // When the popup's surface is configured: see `list_reports_scroll`.
+        #[cfg(feature = "panel-applet")]
+        subs.push(cosmic::iced::window::open_events().map(Message::PopupOpened));
+
         // Screenshot hotkey: Ctrl+Shift+S
         subs.push(cosmic::iced::keyboard::listen().filter_map(|event| match event {
             cosmic::iced::keyboard::Event::KeyPressed { key, modifiers, .. } if modifiers.control() && modifiers.shift() => {
@@ -640,6 +645,10 @@ impl cosmic::Application for AppModel {
             Message::TogglePopup => self.handle_toggle_popup(),
             Message::PopupClosed(id) => {
                 self.handle_popup_closed(id);
+                Task::none()
+            }
+            Message::PopupOpened(id) => {
+                self.handle_popup_opened(id);
                 Task::none()
             }
             Message::ShowMain => {

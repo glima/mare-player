@@ -51,7 +51,7 @@ impl AppModel {
             let list = cosmic::iced::widget::list::List::new(&self.albums_content, move |_index, album| {
                 virtual_list_row(build_album_row(loaded_images, album), 2)
             });
-            scrollable_element(list)
+            scrollable_element(list, self.list_reports_scroll())
         };
 
         let mut col = widget::Column::new().push(header).spacing(12).padding(12).width(Length::Fill);
@@ -121,7 +121,7 @@ impl AppModel {
 
         body = body.push(tracks_content);
 
-        let scrollable_body = scrollable_list(body);
+        let scrollable_body = scrollable_list(body, self.list_reports_scroll());
 
         widget::Column::new().push(header).push(scrollable_body).spacing(12).padding(12).width(Length::Fill).into()
     }

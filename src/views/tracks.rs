@@ -98,7 +98,7 @@ impl AppModel {
 
             let track_list = self.track_list(opts);
 
-            scrollable_element(track_list)
+            scrollable_element(track_list, self.list_reports_scroll())
         };
 
         col.push(content).into()

@@ -110,7 +110,7 @@ impl AppModel {
             column = column.push(line_widget);
         }
 
-        scrollable_element(column)
+        scrollable_element(column, self.list_reports_scroll())
     }
 
     /// Render plain-text (non-synced) lyrics as a single scrollable block.
@@ -122,7 +122,7 @@ impl AppModel {
         let alignment = if lyrics.is_right_to_left { Horizontal::Right } else { Horizontal::Center };
         let body = text(lyrics.plain_text.clone().unwrap_or_default()).size(14);
         let centered = container(body).width(Length::Fill).align_x(alignment).padding([8, 16]);
-        scrollable_element(centered)
+        scrollable_element(centered, self.list_reports_scroll())
     }
 }
 

@@ -116,7 +116,7 @@ impl AppModel {
             column = column.push(field_text(fl!("credits-field-bpm"), &bpm.to_string()));
         }
 
-        scrollable_list(column)
+        scrollable_list(column, self.list_reports_scroll())
     }
 }
 

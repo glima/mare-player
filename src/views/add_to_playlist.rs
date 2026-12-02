@@ -70,7 +70,7 @@ impl AppModel {
             .map(|p| self.playlist_row(p, Message::AddToPlaylist(p.uuid.clone())))
             .collect();
         let existing: Element<'_, Message> = if !offered.is_empty() {
-            scrollable_list(widget::Column::with_children(offered).spacing(4))
+            scrollable_list(widget::Column::with_children(offered).spacing(4), self.list_reports_scroll())
         } else if self.is_loading {
             text(fl!("loading-playlists")).size(14).into()
         } else {

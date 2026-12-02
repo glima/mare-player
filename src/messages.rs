@@ -34,6 +34,9 @@ pub enum Message {
     TogglePopup,
     /// Popup window was closed (applet only; no-op in standalone mode).
     PopupClosed(Id),
+    /// A window got its first configure from the compositor (applet: the
+    /// popup, if it is this one; no-op in standalone mode).
+    PopupOpened(Id),
 
     // Subscription/background events
     /// Subscription channel event (used for startup)

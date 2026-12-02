@@ -72,7 +72,7 @@ impl AppModel {
 
             let track_list = self.track_list(opts);
 
-            scrollable_element(track_list)
+            scrollable_element(track_list, self.list_reports_scroll())
         };
 
         widget::Column::new().push(header).push(tracks_content).spacing(12).padding(12).width(Length::Fill).into()

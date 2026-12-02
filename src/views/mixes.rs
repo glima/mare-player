@@ -57,7 +57,7 @@ impl AppModel {
             let list = cosmic::iced::widget::list::List::new(&self.mixes_content, move |_index, mix| {
                 virtual_list_row(build_mix_row(loaded_images, mix), 2)
             });
-            scrollable_element(list)
+            scrollable_element(list, self.list_reports_scroll())
         };
 
         let mut col = widget::Column::new().push(header).spacing(12).padding(12).width(Length::Fill);
@@ -109,7 +109,7 @@ impl AppModel {
 
             let track_list = self.track_list(opts);
 
-            scrollable_element(track_list)
+            scrollable_element(track_list, self.list_reports_scroll())
         };
 
         widget::Column::new().push(header).push(tracks_content).spacing(12).padding(12).width(Length::Fill).into()

@@ -214,6 +214,11 @@ pub struct AppModel {
     /// The popup id (only used in `panel-applet` mode; always `None` in standalone).
     #[cfg_attr(not(feature = "panel-applet"), allow(dead_code))]
     pub(crate) popup: Option<Id>,
+    /// The popup the compositor has configured: `popup`, once its first
+    /// configure has arrived. Until then its list reports no scrolling (see
+    /// [`AppModel::list_reports_scroll`]).
+    #[cfg_attr(not(feature = "panel-applet"), allow(dead_code))]
+    pub(crate) configured_popup: Option<Id>,
     /// Configuration data that persists between application runs.
     pub(crate) config: Config,
     /// The TIDAL client

@@ -42,7 +42,7 @@ impl AppModel {
             let loaded_images = &self.loaded_images;
             let list =
                 cosmic::iced::widget::list::List::new(&self.feed_content, move |_index, row| build_feed_row(loaded_images, row));
-            scrollable_element(list)
+            scrollable_element(list, self.list_reports_scroll())
         };
 
         widget::Column::new().push(header).push(content).spacing(12).padding(12).width(Length::Fill).into()

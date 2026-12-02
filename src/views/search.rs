@@ -72,7 +72,7 @@ impl AppModel {
                 virtual_list_row(self.search_row(index, *row, &track_opts, &video_opts), 4)
             });
             let id = cosmic::iced::core::widget::Id::new(format!("mare-search-rows-{}", self.search_rows_revision));
-            widget::id_container(scrollable_element(list), id).into()
+            widget::id_container(scrollable_element(list, self.list_reports_scroll()), id).into()
         };
 
         col.push(results_content).spacing(12).padding(12).width(Length::Fill).into()

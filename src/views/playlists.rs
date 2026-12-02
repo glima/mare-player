@@ -47,7 +47,7 @@ impl AppModel {
                 .map(|p| self.playlist_row(p, Message::ShowPlaylistDetail(p.uuid.clone(), p.title.clone())))
                 .collect();
 
-            scrollable_list(widget::Column::with_children(playlist_items).spacing(4))
+            scrollable_list(widget::Column::with_children(playlist_items).spacing(4), self.list_reports_scroll())
         };
 
         let mut col = widget::Column::new().push(header).spacing(12).padding(12).width(Length::Fill);
@@ -127,7 +127,7 @@ impl AppModel {
 
             let track_list = self.track_list(opts);
 
-            scrollable_element(track_list)
+            scrollable_element(track_list, self.list_reports_scroll())
         };
 
         widget::Column::new()
