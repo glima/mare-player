@@ -1194,7 +1194,7 @@ impl TidalAppClient {
     ///
     /// TIDAL videos are DRM-free HLS: the playbackinfo endpoint returns a
     /// base64 "EMU" manifest that wraps the HLS master URL, which tidlers
-    /// decodes into [`EmuVideoManifest`]. (Verified the inner HLS carries no
+    /// decodes into its `EmuVideoManifest`. (Verified the inner HLS carries no
     /// `EXT-X-KEY`/Widevine, so no CDM is needed.)
     pub async fn get_video_hls_url(&self, video_id: &str) -> TidalResult<String> {
         self.ensure_valid_token().await?;

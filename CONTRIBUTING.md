@@ -70,7 +70,7 @@ won't tell you that a popup looks wrong.
 ## Before opening a pull request
 
 ```sh
-just check          # clippy -D warnings, unused deps, security audit, i18n
+just check          # clippy -D warnings, unused deps, docs, security audit, i18n
 just test-matrix    # tests for both feature sets
 cargo fmt --all     # or `just fmt`
 ```
@@ -85,6 +85,12 @@ cargo fmt --all     # or `just fmt`
 - **`cargo machete`** fails on dependencies nothing imports.
 - **`cog check`** fails on a commit message that isn't a Conventional
   Commit — see below.
+- **`just doc`** fails on any rustdoc warning, most often a doc link to an
+  item that was renamed or removed. Fix the link (or the sentence) in the
+  same change.
+- **`just mermaid-check`** fails on a diagram in a doc comment that doesn't
+  parse; rustdoc itself builds those without a word. It needs Node.js and
+  `npm ci --prefix tools/mermaid-check`, and is skipped without them.
 - **`cargo deny check licenses`** fails on a dependency whose licence
   isn't GPL-3.0-compatible — see below.
 - **`cargo audit`** fails on advisories. If an advisory is unreachable or
@@ -97,7 +103,7 @@ cargo fmt --all     # or `just fmt`
 Also useful:
 
 ```sh
-just doc            # rustdoc with private items; should be warning-free
+just doc-open       # rustdoc with private items and drawn diagrams, in the browser
 just coverage       # llvm-cov summary
 just bloat-check    # where binary size goes
 just test-verbose   # test output as it runs

@@ -325,13 +325,14 @@ A [justfile](./justfile) provides all common workflows:
 | `just run-debug` | Build and run applet (debug profile) |
 | `just run-standalone` | Build and run standalone (release) |
 | `just run-standalone-debug` | Build and run standalone (debug) |
-| `just check` | Clippy lint check |
+| `just check` | Formatting, clippy, unused dependencies, commit messages, the docs and their diagrams, licences, security advisories, translations |
 | `just test` | Run tests with cargo-nextest (falls back to cargo test) |
 | `just test-verbose` | Tests with immediate stdout/stderr output |
 | `just coverage` | HTML + LCOV coverage report via cargo-llvm-cov |
 | `just coverage-summary` | Text-only coverage summary |
-| `just doc` | Build docs (including private items) |
-| `just doc-open` | Build docs and open in browser |
+| `just doc` | Build the docs for both crates (private items included, diagrams drawn); any rustdoc warning is an error |
+| `just doc-open` | Build the docs and open them in the browser |
+| `just mermaid-check` | Parse the diagrams in the doc comments (needs Node.js and `npm ci --prefix tools/mermaid-check`) |
 | `just bloat-check` | Analyze binary size by crate/function |
 | `just stats` | Code statistics via tokei |
 | `just install` | Install applet system-wide |

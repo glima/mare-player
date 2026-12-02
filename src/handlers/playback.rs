@@ -386,7 +386,7 @@ impl AppModel {
         true
     }
 
-    /// Start an audio track through the GStreamer [`MediaPlayer`](crate::playback::MediaPlayer)(crate::playback::MediaPlayer).
+    /// Start an audio track through the GStreamer [`MediaPlayer`](crate::playback::MediaPlayer).
     ///
     /// Builds a GStreamer URI from the
     /// resolved [`PlaybackUrl`], starts the pipeline with the track's album

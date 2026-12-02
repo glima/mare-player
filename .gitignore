@@ -15,3 +15,5 @@ debian/*
 !debian/install
 !debian/rules
 !debian/source
+# Packages of the diagram checker (tools/mermaid-check), installed by npm
+node_modules/

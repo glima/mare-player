@@ -74,6 +74,12 @@ jobs:
           install -Dm755 /tmp/x86_64-unknown-linux-musl/cog "$HOME/.local/bin/cog"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
+      # The same goes for the check that parses the diagrams in the docs: it
+      # is skipped where its packages are not installed. Node.js itself is on
+      # the runner.
+      - name: Install the diagram checker's packages
+        run: npm ci --prefix tools/mermaid-check --no-audit --no-fund
+
       - name: Cache cargo registry and build artifacts
         # Without this the job compiles all ~870 crates on every push. The key
         # follows Cargo.lock, so dependencies are built once per lockfile

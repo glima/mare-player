@@ -580,7 +580,7 @@ pub struct SearchResults {
     pub totals: SearchTotals,
 }
 
-/// Server-side match counts per search category. See [`SearchResults::total`].
+/// Server-side match counts per search category. See [`SearchResults::totals`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SearchTotals {
     pub tracks: u32,

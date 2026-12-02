@@ -112,6 +112,12 @@ check *args:
     else
         echo "cocogitto not found, skipping commit-message check (install with: cargo install cocogitto)"
     fi
+    echo "Checking that the documentation builds..."
+    # Fails on a doc link to an item that was renamed or removed, which is
+    # what keeps the documentation from describing code that is gone.
+    just doc
+    echo "Checking the diagrams in the documentation..."
+    just mermaid-check
     echo "Checking dependency licences..."
     if command -v cargo-deny >/dev/null 2>&1; then
         # Allow list and exceptions live in deny.toml. The project is
@@ -237,12 +243,31 @@ coverage-summary:
         -- --test-threads="$THREADS"
     cargo llvm-cov report --summary-only
 
-# Build documentation (including private items)
+# What rustdoc is told when building the documentation: put the script that
+# draws the diagrams in every page's head (docs/rustdoc-header.html, a path
+# relative to the workspace root, where cargo runs rustdoc for both crates),
+# and treat any warning, such as a link to an item that no longer exists, as
+# an error.
+rustdocflags := '--html-in-header docs/rustdoc-header.html -D warnings'
+
+# Build documentation (private items included, both crates), with its diagrams drawn
 doc *args:
-    cargo doc --document-private-items --no-deps {{ args }}
+    RUSTDOCFLAGS='{{ rustdocflags }}' cargo doc --workspace --document-private-items --no-deps {{ args }}
 
 # Build documentation and open in browser
 doc-open: (doc '--open')
+
+# Parse the Mermaid diagrams in the doc comments, which rustdoc builds without reading
+mermaid-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! command -v node >/dev/null 2>&1; then
+        echo "node not found, skipping the diagram check (install Node.js 20 or newer)"
+    elif [ ! -d tools/mermaid-check/node_modules ]; then
+        echo "tools/mermaid-check has no node_modules, skipping the diagram check (install with: npm ci --prefix tools/mermaid-check)"
+    else
+        node tools/mermaid-check/check.mjs src mare-video-window/src
+    fi
 
 # Assemble the project website (site/ plus artwork from resources/) into
 # target/site, exactly as the Pages workflow publishes it. The download

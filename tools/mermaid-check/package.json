@@ -1,0 +1,14 @@
+{
+  "name": "mare-mermaid-check",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "description": "Parses the Mermaid diagrams in the doc comments with the Mermaid release the built documentation draws them with (docs/rustdoc-header.html): change the two together.",
+  "scripts": {
+    "check": "node check.mjs ../../src ../../mare-video-window/src"
+  },
+  "dependencies": {
+    "jsdom": "^31.0.0",
+    "mermaid": "12.3.0"
+  }
+}
