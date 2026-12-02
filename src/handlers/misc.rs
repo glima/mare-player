@@ -60,9 +60,10 @@ impl AppModel {
         }
         // Every load holds the cache connection for a read and then lands a
         // decoded handle on the update loop, so the number in flight is the
-        // number of frames the user waits. Rows that are on screen are rebuilt
-        // every frame and ask again, so refusing here costs a frame, not an
-        // image.
+        // number of frames the user waits. A row that is turned away here
+        // asks again when a load ends (`HandleCache::get_or_request`), and
+        // there is one to end: the limit is only reached with loads in
+        // flight. So refusing costs a wait, not an image.
         if self.pending_image_loads.len() >= MAX_IMAGE_LOADS_IN_FLIGHT {
             return Task::none();
         }
@@ -71,27 +72,26 @@ impl AppModel {
         let url_clone = url.clone();
         Task::perform(
             async move {
-                if let Some(cached) = cache.get_or_load(&url_clone).await {
-                    let raw = cached.data.to_vec();
-                    // Heavy image processing (decode + circular mask + PNG
-                    // re-encode) runs here, off the main thread.
-                    match make_circular(&raw, IMAGE_RENDER_MAX_PX) {
-                        Ok(rgba) => Some((url_clone, rgba.width, rgba.height, rgba.pixels)),
-                        Err(e) => {
-                            tracing::warn!("Failed to make image circular: {}, using original", e);
-                            None
-                        }
+                // `get_or_load` has logged why, if it could not be fetched.
+                let Some(cached) = cache.get_or_load(&url_clone).await else {
+                    return Err(url_clone);
+                };
+                let raw = cached.data.to_vec();
+                // Heavy image processing (decode + circular mask) runs here,
+                // off the main thread.
+                match make_circular(&raw, IMAGE_RENDER_MAX_PX) {
+                    Ok(rgba) => Ok((url_clone, rgba.width, rgba.height, rgba.pixels)),
+                    Err(e) => {
+                        tracing::warn!("Failed to decode image {url_clone}: {e}");
+                        Err(url_clone)
                     }
-                } else {
-                    None
                 }
             },
             |result| {
-                if let Some((url, width, height, pixels)) = result {
-                    cosmic::Action::App(Message::ImageLoaded(url, width, height, pixels))
-                } else {
-                    cosmic::Action::App(Message::ClearError) // No-op
-                }
+                cosmic::Action::App(match result {
+                    Ok((url, width, height, pixels)) => Message::ImageLoaded(url, width, height, pixels),
+                    Err(url) => Message::ImageLoadFailed(url),
+                })
             },
         )
     }
@@ -101,6 +101,15 @@ impl AppModel {
         self.pending_image_loads.remove(&url);
         let handle = cosmic::widget::image::Handle::from_rgba(width, height, pixels);
         self.loaded_images.insert(url, handle);
+    }
+
+    /// An image could not be loaded. It is no longer on its way, and the rows
+    /// that show it stop asking for it for a while: left as pending, it
+    /// would be asked for on every frame and never answered (see
+    /// [`HandleCache::note_failed`](crate::state::HandleCache::note_failed)).
+    pub fn handle_image_load_failed(&mut self, url: String) {
+        self.pending_image_loads.remove(&url);
+        self.loaded_images.note_failed(url, std::time::Instant::now());
     }
 
     /// Handle clear play history

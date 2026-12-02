@@ -487,8 +487,9 @@ impl cosmic::Application for AppModel {
         // Lazy thumbnail-load subscription: drain the bounded channel that
         // `HandleCache::get_or_request` fills and dispatch `LoadImage` per URL.
         // `handle_load_image` dedupes against `pending_image_loads` and
-        // `loaded_images` and caps how many run at once, so a re-render that
-        // asks for every row costs a few lookups.
+        // `loaded_images` and caps how many run at once. Each `LoadImage`
+        // rebuilds the view all the same, which is why a row asks once and
+        // not on every build (`HandleCache::get_or_request`).
         if let Some(rx) = &self.thumbnail_request_rx {
             struct ThumbRx(Arc<Mutex<tokio::sync::mpsc::Receiver<String>>>);
 
@@ -577,6 +578,7 @@ impl cosmic::Application for AppModel {
             // Log image loads at trace level (too frequent, dumps huge byte arrays)
             Message::LoadImage(_)
             | Message::ImageLoaded(_, _, _, _)
+            | Message::ImageLoadFailed(_)
             | Message::PlaylistThumbnailGenerated(_, _, _, _)
             | Message::GeneratePlaylistThumbnails
             | Message::ScreenshotCaptured(_) => {
@@ -929,6 +931,10 @@ impl cosmic::Application for AppModel {
             Message::LoadImage(url) => self.handle_load_image(url),
             Message::ImageLoaded(url, width, height, pixels) => {
                 self.handle_image_loaded(url, width, height, pixels);
+                Task::none()
+            }
+            Message::ImageLoadFailed(url) => {
+                self.handle_image_load_failed(url);
                 Task::none()
             }
 

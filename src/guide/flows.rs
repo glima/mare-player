@@ -424,18 +424,21 @@
 //! # Pictures
 //!
 //! No view loads its pictures. A row asks for its cover when it is drawn
-//! without one, and only rows that are drawn ask.
+//! without one, and only rows that are drawn ask. It asks once, and again
+//! only when some load has ended.
 //!
 //! ```mermaid
 //! flowchart TB
 //!     row["A row is drawn"] --> have{"HandleCache has it?"}
 //!     have -- "yes" --> draw["Draw the cover"]
 //!     have -- "no" --> icon["Draw the placeholder icon"]
-//!     icon --> ask["get_or_request: try_send the URL"]
+//!     icon --> may{"Failed within the minute, or already asked for?"}
+//!     may -- "yes" --> wait["Nothing, until a load ends"]
+//!     may -- "no" --> ask["get_or_request: try_send the URL"]
 //!     ask -- "queue full" --> lost["Dropped. A row still in view asks again when next drawn"]
 //!     ask --> msg["LoadImage(url)"]
 //!     msg --> dedupe{"Loaded, on its way, or 24 on their way?"}
-//!     dedupe -- "yes" --> nothing["Nothing"]
+//!     dedupe -- "yes" --> wait
 //!     dedupe -- "no" --> mem{"In memory?"}
 //!     mem -- "no" --> disk{"In cache.db?"}
 //!     disk -- "no" --> net["Download, https only"]
@@ -445,6 +448,8 @@
 //!     store --> circle["Decode, scale to 160 px, round off"]
 //!     circle --> loaded["ImageLoaded: into HandleCache"]
 //!     loaded --> draw
+//!     net -- "refused" --> failed["ImageLoadFailed: left alone for a minute"]
+//!     circle -- "not a picture" --> failed
 //! ```
 //!
 //! - [`HandleCache::get_or_request`](crate::state::HandleCache::get_or_request)
@@ -452,6 +457,20 @@
 //!   holds [`THUMBNAIL_REQUEST_QUEUE`](crate::app::THUMBNAIL_REQUEST_QUEUE)
 //!   URLs and no more: a layout pass can ask for every row of a long list,
 //!   and the bound turns that into a window.
+//! - **A row asks once.** An ask is a message, and a message makes the view
+//!   be built again. A row that asked every time it was built would
+//!   therefore have the view built on every frame until its cover arrived,
+//!   and a virtual list passes no clicks to its rows between its view being
+//!   built and its next draw: the list would be dead to the mouse for as
+//!   long as one cover in view was missing. So the cache remembers what was
+//!   asked for, and forgets when a load ends
+//!   ([`Message::ImageLoaded`], [`Message::ImageLoadFailed`]), which is when
+//!   an ask that was turned away can be taken.
+//! - **A cover that cannot be had is left alone** for
+//!   [`IMAGE_RETRY_AFTER`](crate::state::IMAGE_RETRY_AFTER)
+//!   ([`HandleCache::note_failed`](crate::state::HandleCache::note_failed)):
+//!   TIDAL refuses some (403), and asking again at once would only be
+//!   refused again.
 //! - [`AppModel::handle_load_image`] lets
 //!   [`MAX_IMAGE_LOADS_IN_FLIGHT`](crate::handlers::misc::MAX_IMAGE_LOADS_IN_FLIGHT)
 //!   loads run at once.

@@ -331,6 +331,8 @@ pub enum Message {
     // Image loading
     /// Image loaded (url, width, height, rgba_pixels)
     ImageLoaded(String, u32, u32, Vec<u8>),
+    /// The image at this URL could not be loaded: fetched, or decoded.
+    ImageLoadFailed(String),
     /// Request to load an image (url)
     LoadImage(String),
 
