@@ -270,20 +270,46 @@ mermaid-check:
     fi
 
 # Assemble the project website (site/ plus artwork from resources/) into
-# target/site, exactly as the Pages workflow publishes it. The download
-# table is filled from the latest GitHub release when `gh` can reach it,
-# and falls back to a link to the release page otherwise. Preview with
-# `python3 -m http.server --directory target/site 8000`.
-site out=(cargo-target-dir / 'site'):
+# target/site, exactly as the Pages workflow publishes it: the pages, the
+# documentation `just doc` builds under doc/, and the download table filled
+# from the latest GitHub release when `gh` can reach it (a link to the
+# release page otherwise). `just site-open` shows it.
+site out=(cargo-target-dir / 'site'): doc
     #!/usr/bin/env bash
     set -euo pipefail
     rm -rf "{{ out }}"
     mkdir -p "{{ out }}/assets"
     cp site/index.html site/style.css "{{ out }}/"
     cp resources/icon.svg resources/screenshot_applet.png resources/screenshot_standalone.png "{{ out }}/assets/"
+    # The documentation, as rustdoc wrote it. It covers two crates and has
+    # no page of its own at the top, so doc/ goes to the player's.
+    cp -r "{{ cargo-target-dir / 'doc' }}" "{{ out }}/doc"
+    printf '%s\n' '<!doctype html><meta charset="utf-8"><title>Maré Player documentation</title>' \
+        '<meta http-equiv="refresh" content="0; url=cosmic_applet_mare/index.html">' \
+        '<link rel="canonical" href="cosmic_applet_mare/index.html">' \
+        '<a href="cosmic_applet_mare/index.html">The documentation</a>' > "{{ out }}/doc/index.html"
     { gh release view --repo glima/mare-player --json tagName,url,assets 2>/dev/null || true; } \
         | python3 site/downloads.py "{{ out }}/index.html"
     echo "Site assembled in {{ out }}"
+
+# Assemble the website, serve it on this machine and open it in the browser. Ctrl+C stops serving.
+site-open port='8000': site
+    #!/usr/bin/env python3
+    import functools, http.server, subprocess, sys
+
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory="{{ cargo-target-dir / 'site' }}")
+    try:
+        # Bound before the browser is sent there, so it finds it listening.
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", {{ port }}), handler)
+    except OSError as error:
+        sys.exit(f"could not serve on port {{ port }} ({error.strerror}): try `just site-open 8001`")
+    url = "http://127.0.0.1:{{ port }}/"
+    print(f"Serving {url} (Ctrl+C stops)")
+    subprocess.run(["xdg-open", url], check=False)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
 
 # Run the application for testing purposes
 run *args:

@@ -281,8 +281,8 @@ h1 {
 /* Sections */
 section { scroll-margin-top: 80px; }
 .band { background: linear-gradient(180deg, rgba(11, 20, 48, 0.95), rgba(11, 20, 48, 0.55)); }
-.modes, .features, .install, .security { padding: 4.5rem 1.5rem; }
-.modes > *, .features > *, .install > *, .security > * { max-width: var(--max); margin-left: auto; margin-right: auto; }
+.modes, .features, .install, .security, .docs { padding: 4.5rem 1.5rem; }
+.modes > *, .features > *, .install > *, .security > *, .docs > * { max-width: var(--max); margin-left: auto; margin-right: auto; }
 
 .section-head { margin-bottom: 2.5rem; text-align: center; }
 .section-head h2 { margin: 0 0 0.6rem; font-size: clamp(1.8rem, 3.5vw, 2.6rem); letter-spacing: -0.01em; }
@@ -396,6 +396,13 @@ section { scroll-margin-top: 80px; }
 .trust p { margin: 0; color: var(--muted); font-size: 0.95rem; }
 .more { margin-top: 2rem; text-align: center; }
 
+/* Documentation: each card is a link to a page of the guide. */
+.section-head p { max-width: 44rem; margin-left: auto; margin-right: auto; }
+.doc-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.2rem; }
+.card.doc { display: block; color: inherit; }
+.card.doc h3 { margin-top: 0; color: var(--sea); }
+.card.doc:hover h3 { color: var(--gold); }
+
 /* Footer */
 .footer {
   max-width: var(--max);
@@ -419,11 +426,13 @@ section { scroll-margin-top: 80px; }
   .hero-art { min-height: 560px; max-width: 460px; width: 100%; margin: 0 auto; }
   .moon { width: 220px; height: 220px; right: 10%; }
   .feature-grid { grid-template-columns: repeat(2, 1fr); }
+  .doc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .install-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 560px) {
   .feature-grid { grid-template-columns: 1fr; }
+  .doc-grid { grid-template-columns: 1fr; }
   .hero-art { min-height: 430px; }
   .spectrum { height: 48px; bottom: -14px; }
   .shot-window { width: 78%; }

@@ -62,10 +62,20 @@ won't tell you that a popup looks wrong.
 | `src/views/`          | Everything rendered, applet popup and standalone alike        |
 | `src/cache/`          | Embedded database behind the view and image caches            |
 | `src/audio/`          | FFT spectrum analysis for the visualizer                      |
+| `src/guide/`          | The guide: how it all fits together. Documentation only       |
 | `mare-video-window/`  | Out-of-process video window (a separate workspace member)      |
 | `i18n/`               | Fluent translations, one directory per locale                 |
 | `tests/`              | Integration tests                                             |
 | `fuzz/`               | cargo-fuzz targets (its own workspace)                        |
+
+The [guide](https://glima.github.io/mare-player/doc/cosmic_applet_mare/guide/)
+is the place to start reading: architecture, flows, the playback engine,
+what is asked of TIDAL, and the decisions the code keeps to. It is made of
+doc comments in `src/guide/` that link the functions they describe, so a
+change that renames or removes one fails `just check` until the page is
+brought up to date. Do that in the same change, and when a change makes a
+sentence or a diagram there untrue, correct it too: nothing checks those
+but a reader.
 
 ## Before opening a pull request
 
