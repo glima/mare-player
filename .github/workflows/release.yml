@@ -264,7 +264,9 @@ jobs:
         run: cp "${{ steps.attest.outputs.bundle-path }}" release/provenance.sigstore
 
       - name: Install git-cliff
-        uses: taiki-e/install-action@d8ae1fa96886bc82c05515b8ac15b41515da2c6d # git-cliff
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: git-cliff
 
       - name: Check release-note generation
         run: python3 -B packaging/rpm/test_release_notes.py

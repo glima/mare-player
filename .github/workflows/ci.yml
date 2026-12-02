@@ -42,21 +42,35 @@ jobs:
       - name: Install just
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
 
+      # Each tool below is installed by one release of install-action, pinned
+      # by commit with its version beside it, which Dependabot moves. (Pinned
+      # to the action's per-tool tags instead, as these were, nothing ever
+      # moves them: cargo-llvm-cov stayed at 0.8.5, which cannot read the
+      # build directory Cargo 1.100 lays out, and reported 5% coverage where
+      # the tests cover 48%.)
       - name: Install cargo-nextest
-        uses: taiki-e/install-action@8e6bcdad38b75e3ed7b36872031a94f7c61006cc # cargo-nextest
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-nextest
 
       # `just check` skips whichever of these is missing, which is right for a
       # laptop and wrong for CI: unused dependencies, security advisories and
       # dependency licences were all being reported as "not found, skipping"
       # rather than gating anything.
       - name: Install cargo-machete
-        uses: taiki-e/install-action@cdcb1f492e0a327e6492f6748d9a637ac2ffd66f # cargo-machete
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-machete
 
       - name: Install cargo-audit
-        uses: taiki-e/install-action@55ed588c2f0e092949af25ad4c5873185e476b5c # cargo-audit
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-audit
 
       - name: Install cargo-deny
-        uses: taiki-e/install-action@e7755904d936cb033d6d742aa409597c6a104079 # cargo-deny
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-deny
 
       # cocogitto has no install-action entry, and cocogitto-action's
       # `install-only` input exists only on its unreleased main — pinning the
@@ -142,7 +156,9 @@ jobs:
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
 
       - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@e5de28abeb52d916c5e5875d54b21a9e738b61ec # cargo-llvm-cov
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-llvm-cov
 
       - name: Cache cargo registry and build artifacts
         # Kept separate from ci-build: llvm-cov compiles the tree with coverage
