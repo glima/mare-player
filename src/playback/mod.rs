@@ -94,7 +94,7 @@ const TAP_DRIFT_ALIGNED_MS: i64 = 10;
 /// Adaptive streaming switches resolutions mid-playback, but the variants share
 /// an aspect ratio, so scaling to one constant width keeps the wgpu image atlas
 /// seeing a stable texture instead of reallocating on every variant switch.
-const FRAME_W: i32 = 640;
+pub(crate) const FRAME_W: i32 = 640;
 
 /// Convert a replay-gain value in decibels to a linear `volume` multiplier.
 ///

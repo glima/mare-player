@@ -29,7 +29,7 @@ pub(crate) async fn load_play_history(db: &crate::cache::Db) -> Vec<crate::tidal
 }
 
 /// How many image loads may be in flight at once.
-const MAX_IMAGE_LOADS_IN_FLIGHT: usize = 24;
+pub(crate) const MAX_IMAGE_LOADS_IN_FLIGHT: usize = 24;
 
 impl AppModel {
     /// Handle subscription channel event (startup)

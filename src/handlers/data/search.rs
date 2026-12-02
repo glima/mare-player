@@ -9,9 +9,9 @@ use crate::state::AppModel;
 use crate::tidal::models::{SearchCategory, SearchResults};
 
 /// Results per category in the initial (all-category) search.
-const SEARCH_LIMIT: u32 = 20;
+pub(crate) const SEARCH_LIMIT: u32 = 20;
 /// Results per "load more" page of a single category.
-const SEARCH_PAGE_LIMIT: u32 = 50;
+pub(crate) const SEARCH_PAGE_LIMIT: u32 = 50;
 
 // =============================================================================
 // Task Helper Methods

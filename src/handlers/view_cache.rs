@@ -29,10 +29,10 @@ use crate::state::AppModel;
 /// Maximum serialized size of a single cached view payload (1 MiB). Larger
 /// views are simply not cached — this tier is for snappy paint, not bulk
 /// storage.
-const MAX_VIEW_ENTRY_BYTES: i64 = 1024 * 1024;
+pub(crate) const MAX_VIEW_ENTRY_BYTES: i64 = 1024 * 1024;
 
 /// Total byte budget across all cached view payloads (LRU-evicted).
-const VIEW_CACHE_BUDGET_BYTES: i64 = 16 * 1024 * 1024;
+pub(crate) const VIEW_CACHE_BUDGET_BYTES: i64 = 16 * 1024 * 1024;
 
 /// Serialize `payload` and write it into the view cache under `key`, in the
 /// background.

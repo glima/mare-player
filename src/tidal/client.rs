@@ -37,7 +37,7 @@ use tokio::sync::Mutex;
 use tracing::{debug, error, info, warn};
 
 /// Safety margin before token expiry to trigger refresh (5 minutes)
-const TOKEN_REFRESH_MARGIN_SECS: u64 = 300;
+pub(crate) const TOKEN_REFRESH_MARGIN_SECS: u64 = 300;
 
 /// Format a duration in seconds for human-readable log output.
 /// Shows hours (e.g. "4.0h") when ≥ 60 min, otherwise minutes (e.g. "5min").
@@ -354,7 +354,7 @@ const AUTHORIZE_URL: &str = "https://login.tidal.com/authorize";
 /// tidlers sends, shows email alone: an address, then a code mailed to it.
 ///
 /// Nothing else about the flow changes; the token exchange never sees it.
-const LOGIN_APP_MODE: &str = "web";
+pub(crate) const LOGIN_APP_MODE: &str = "web";
 
 /// Build the URL that starts the sign-in, from the PKCE parameters tidlers
 /// generated.

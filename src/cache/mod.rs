@@ -51,7 +51,7 @@ use tokio::sync::Mutex;
 use turso::Builder;
 
 /// Bump to invalidate (drop + recreate) all cached tables.
-const SCHEMA_VERSION: i64 = 1;
+pub(crate) const SCHEMA_VERSION: i64 = 1;
 
 /// Sentinel for "this table's live byte total hasn't been measured yet".
 const UNKNOWN_TOTAL: i64 = -1;

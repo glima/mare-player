@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 /// Long enough to swallow a burst of rapid skips into one request, short enough
 /// to disappear under the resolution itself (TIDAL takes ~180–400 ms to answer
 /// `playbackinfopostpaywall`).
-const PLAYBACK_RESOLVE_DEBOUNCE_MS: u64 = 150;
+pub(crate) const PLAYBACK_RESOLVE_DEBOUNCE_MS: u64 = 150;
 
 /// How long TIDAL's stream URLs last.
 ///
@@ -30,16 +30,16 @@ const PLAYBACK_RESOLVE_DEBOUNCE_MS: u64 = 150;
 /// the manifest is issued — measured to the second: a manifest minted at
 /// 10:44:55.666 died at 11:44:55.507, mid-track, as
 /// `GstDashDemux2: Couldn't download fragments`.
-const STREAM_LIFETIME: Duration = Duration::from_secs(60 * 60);
+pub(crate) const STREAM_LIFETIME: Duration = Duration::from_secs(60 * 60);
 
 /// How long before that hour is up a stream is re-minted rather than used.
 /// Covers the rest of a track playing out after the check.
-const STREAM_REFRESH_MARGIN: Duration = Duration::from_secs(5 * 60);
+pub(crate) const STREAM_REFRESH_MARGIN: Duration = Duration::from_secs(5 * 60);
 
 /// How long after re-minting a stream a second failure is taken at face value.
 /// A stream that dies twice this quickly is broken for some other reason, and
 /// the queue should move on rather than retry forever.
-const STREAM_REMINT_COOLDOWN: Duration = Duration::from_secs(15);
+pub(crate) const STREAM_REMINT_COOLDOWN: Duration = Duration::from_secs(15);
 
 /// Whether a stream this old should be re-minted before it is used.
 fn stream_expiring(age: Duration) -> bool {

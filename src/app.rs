@@ -29,7 +29,7 @@ pub use crate::state::{AppModel, ViewState};
 
 /// How many thumbnail requests may be waiting to be dispatched at once.
 /// Roughly two screenfuls of rows.
-const THUMBNAIL_REQUEST_QUEUE: usize = 24;
+pub(crate) const THUMBNAIL_REQUEST_QUEUE: usize = 24;
 
 impl cosmic::Application for AppModel {
     type Executor = cosmic::executor::Default;
@@ -86,8 +86,8 @@ impl cosmic::Application for AppModel {
         let image_cache_max_mb = config.image_cache_max_mb;
         let saved_volume = config.volume_level.clamp(0.0, 1.0);
 
-        // The TidalAppClient is built up-front (it owns the DASH-manifest disk
-        // cache and is shared via an Arc). Play history is loaded from the
+        // The TidalAppClient is built up-front and shared via an Arc. Play
+        // history is loaded from the
         // cache database asynchronously once it opens (see
         // `Message::CacheDbReady`); it starts empty here.
         let client = TidalAppClient::new();
