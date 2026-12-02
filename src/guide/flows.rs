@@ -317,8 +317,8 @@
 //!   ([`AppModel::handle_seek_debounced`]), so a drag is one seek.
 //! - **Pausing** ([`AppModel::handle_toggle_play_pause`]) pauses the
 //!   pipeline, or tells the video window to, and settles the visualizer.
-//! - **Stopping** ([`AppModel::handle_stop_playback`]) reports the listen if
-//!   it counts, raises the resolve version so that an answer on its way
+//! - **Stopping** ([`AppModel::handle_stop_playback`]) ends the listen, to
+//!   be reported if it counts, raises the resolve version so that an answer on its way
 //!   cannot start anything, closes the video window, drops both pipelines
 //!   and clears what the bar shows.
 //!
@@ -502,10 +502,13 @@
 //!   one for the new track: what tier was asked for, and the source, which
 //!   is the album, playlist or mix the queue came from, or the track itself
 //!   when it came from nowhere TIDAL knows (the favourites, the history).
-//! - [`AppModel::finalize_and_report_play_session`] decides
-//!   ([`InProgressPlay::meets_threshold`](crate::tidal::play_reporter::InProgressPlay::meets_threshold))
-//!   and queues ([`TidalAppClient::report_play`]). Sending is tidlers', in
-//!   the background; playback never waits for it.
+//! - [`AppModel::finalize_and_report_play_session`] ends the listen there
+//!   and then, decides whether it counts
+//!   ([`InProgressPlay::meets_threshold`](crate::tidal::play_reporter::InProgressPlay::meets_threshold)),
+//!   and returns a task that queues it ([`TidalAppClient::report_play`]).
+//!   It is a task because queuing needs the client, which a request may be
+//!   using; the stop or the next track does not wait. Sending is tidlers',
+//!   in the background.
 //! - Why the source matters, and what TIDAL does with it, is in
 //!   [`tidal`](crate::guide::tidal#what-is-reported-back).
 //!

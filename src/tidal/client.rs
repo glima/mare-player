@@ -515,16 +515,14 @@ impl TidalAppClient {
     }
 
     /// Queue a finished listen on `reporter`, sent with the session's current
-    /// access token. Returns whether it was queued.
+    /// access token. Returns whether it was queued: `false` when nobody is
+    /// signed in.
     ///
-    /// Calls `try_lock` on the inner client so it can run from a sync (iced
-    /// update) context without risking a deadlock against an in-flight async
-    /// API request: if the lock is contended, or there is no signed-in
-    /// session, the listen isn't reported.
-    pub fn report_play(&self, reporter: &PlaybackReporter, session: PlaybackSession) -> bool {
-        let Ok(guard) = self.client.try_lock() else {
-            return false;
-        };
+    /// Waits for the session if a request is using it, so it is for a task
+    /// and never for the UI thread. Queuing does not send: tidlers' worker
+    /// does that in the background.
+    pub async fn report_play(&self, reporter: &PlaybackReporter, session: PlaybackSession) -> bool {
+        let guard = self.client.lock().await;
         let Some(client) = guard.as_ref().filter(|c| c.session.auth.access_token.is_some()) else {
             return false;
         };

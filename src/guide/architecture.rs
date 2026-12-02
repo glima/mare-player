@@ -390,13 +390,12 @@
 //! answered one after the other. The session inside is behind a second
 //! mutex, which is what lets a token be refreshed in the middle of a call.
 //!
-//! **Where the UI thread takes that lock.** In one place: the end of a
-//! listen queues its report with `blocking_lock`, so a stop or a change of
-//! track waits for a request that is under way. It is the exception to the
-//! first row of the table, and a candidate for a task. Nothing else on the
-//! UI thread asks the client anything: what a view needs of it is copied
-//! into the model when it changes, as the signed-in profile is
-//! ([`AppModel::user_profile`]).
+//! **The UI thread never takes that lock.** It would wait for whatever
+//! request is under way. What a view needs of the client is copied into
+//! the model when it changes, as the signed-in profile is
+//! ([`AppModel::user_profile`]), and what a handler needs done with the
+//! client is a task, as handing over a finished listen is
+//! ([`AppModel::finalize_and_report_play_session`]).
 //!
 //! # Where things are kept
 //!

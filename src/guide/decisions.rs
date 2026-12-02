@@ -35,7 +35,7 @@
 //! |---|---|
 //! | Views read the model; only handlers change it | `view` takes `&self`; [`crate::views`] imports nothing from [`crate::handlers`] |
 //! | A handler does not wait | It returns a `Task`; the result is a [`Message`] |
-//! | A view asks the client nothing | What it needs is in the model: [`AppModel::user_profile`] |
+//! | The UI thread never takes the client's lock | A view reads the model ([`AppModel::user_profile`]); a handler returns a task ([`AppModel::finalize_and_report_play_session`]) |
 //! | A view paints from the cache, then from TIDAL | [`AppModel::read_view_cache`], [`cache_put`](crate::handlers::view_cache::cache_put) |
 //! | The cache can be thrown away, the play history cannot | [`SCHEMA_VERSION`](crate::cache::SCHEMA_VERSION), [`Db::init_schema`](crate::cache::Db::init_schema) |
 //! | No music on disk | [`PlaybackUrl::as_url`] |
@@ -309,9 +309,6 @@
 //!   database are left as they are, to be replaced by the next account's.
 //! - **A second instance with a cache.** The database belongs to one
 //!   process; the second of two runs without it and says so.
-//! - **The one place where the UI thread waits for the client's lock**
-//!   ([`architecture`](crate::guide::architecture#where-things-run)) is a
-//!   debt, not a decision.
 
 #[allow(unused_imports)] // For the links above.
 use crate::{
