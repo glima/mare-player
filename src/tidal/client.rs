@@ -157,9 +157,12 @@ impl std::fmt::Display for PlaybackUrl {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ApiPaginatedResponse<T> {
+    /// The entries of this page.
     items: Vec<T>,
+    /// Where this page starts in the collection.
     #[serde(default)]
     offset: i32,
+    /// How many entries the collection has in all.
     #[serde(default)]
     total_number_of_items: i32,
 }
@@ -239,6 +242,7 @@ impl From<CollectionFavoriteAlbumsResponse> for ApiPaginatedResponse<Album> {
     }
 }
 
+/// What every [`TidalAppClient`] request returns.
 pub type TidalResult<T> = Result<T, TidalError>;
 
 /// A playback-resolution failure. Only confirmed unavailable assets may be
@@ -430,6 +434,7 @@ fn home_feed_mixes(modules: Vec<HomeItem>) -> Vec<Mix> {
     mixes.into_iter().map(Mix::from).filter(|mix| seen.insert(mix.id.clone())).collect()
 }
 
+/// The mixes among the items of a home feed list, skipping every other kind.
 fn list_mixes(items: impl IntoIterator<Item = HomeListItem>) -> impl Iterator<Item = HomeMixData> {
     items.into_iter().filter_map(|item| match item {
         HomeListItem::Mix(mix) => Some(mix.data),
@@ -1022,6 +1027,8 @@ impl TidalAppClient {
         }
     }
 
+    /// Get the playlists in the user's collection, as tidlers'
+    /// `list_playlists` returns them. The arguments are not used.
     pub async fn get_user_playlists(&self, _limit: Option<u32>, _offset: Option<u32>) -> TidalResult<Vec<Playlist>> {
         // Ensure token is valid before the operation
         self.ensure_valid_token().await?;
@@ -2099,6 +2106,7 @@ impl TidalAppClient {
         }
     }
 
+    /// The items of a module's paged list, or none if it has no such list.
     fn paged_items(module: &PageModule) -> &[serde_json::Value] {
         module.paged_list.as_ref().and_then(|list| list.items.as_deref()).unwrap_or(&[])
     }
@@ -2159,6 +2167,7 @@ impl TidalAppClient {
         Some(PageLink { text, path })
     }
 
+    /// Read an album from a browse page's item. `None` without an id or a title.
     fn parse_explore_album(it: &serde_json::Value) -> Option<Album> {
         let id = Self::json_id(it.get("id"))?;
         Some(Album {
@@ -2194,6 +2203,8 @@ impl TidalAppClient {
         })
     }
 
+    /// Read a playlist from a browse page's item. `None` without a UUID or a
+    /// title.
     fn parse_explore_playlist(it: &serde_json::Value) -> Option<Playlist> {
         let uuid = it.get("uuid").and_then(|v| v.as_str())?.to_string();
         let image_id = it.get("squareImage").and_then(|v| v.as_str()).or_else(|| it.get("image").and_then(|v| v.as_str()));
@@ -2213,6 +2224,8 @@ impl TidalAppClient {
         })
     }
 
+    /// Read an artist from a browse page's item. `None` without an id or a
+    /// name.
     fn parse_explore_artist(it: &serde_json::Value) -> Option<Artist> {
         let id = Self::json_id(it.get("id"))?;
         Some(Artist {

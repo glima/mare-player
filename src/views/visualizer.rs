@@ -174,17 +174,25 @@ impl VisualizerState {
 /// on each `RedrawRequested` event.  Because it lives in the tree, it
 /// persists across `view()` rebuilds.
 struct AnimState {
+    /// The left channel's bars as drawn: per bar, a fraction of the full
+    /// height.
     left_heights: Vec<f32>,
+    /// The right channel's bars as drawn.
     right_heights: Vec<f32>,
+    /// How many frames have been animated; paces the trace log.
     frame: u64,
+    /// A colour per bar, computed once.
     colors: Vec<Color>,
+    /// When the bars were last updated, to hold the animation to [`FRAME_INTERVAL`].
     last_update: Instant,
     /// Track previous heights for dirty detection.
     prev_left: Vec<f32>,
+    /// As `prev_left`, for the right channel.
     prev_right: Vec<f32>,
 }
 
 impl AnimState {
+    /// All bars at rest.
     fn new() -> Self {
         let colors = generate_gradient_colors(NUM_BARS);
         Self {
@@ -263,8 +271,11 @@ impl AnimState {
 /// called by the visualizer's animation loop — only `draw()` runs each
 /// frame.
 pub struct VisualizerWidget {
+    /// Where the spectrum is read from, if a player has been created.
     analyzer: Option<SharedSpectrumAnalyzer>,
+    /// Shared with [`VisualizerState`]: whether music is playing.
     active: Arc<AtomicBool>,
+    /// Shared with [`VisualizerState`]: set here once the bars have come to rest.
     settled: Arc<AtomicBool>,
 }
 

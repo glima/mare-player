@@ -95,10 +95,14 @@ struct FadingClipState {
 }
 
 impl<'a, Msg> FadingClip<'a, Msg> {
+    /// Wrap `child`, fading its last `fade_width` pixels when it is wider than
+    /// the room it is given. Shrinks to its content unless [`Self::width`] says
+    /// otherwise.
     pub(crate) fn new(child: impl Into<cosmic::Element<'a, Msg>>, fade_width: f32) -> Self {
         Self { child: child.into(), width: cosmic::iced::Length::Shrink, height: cosmic::iced::Length::Shrink, fade_width }
     }
 
+    /// Set the width the clip takes in its parent.
     pub(crate) fn width(mut self, width: cosmic::iced::Length) -> Self {
         self.width = width;
         self

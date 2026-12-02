@@ -70,13 +70,17 @@ pub enum MprisCommand {
 /// Playback status for MPRIS
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MprisPlaybackStatus {
+    /// Nothing is playing: stopped, or a stream is still being resolved.
     #[default]
     Stopped,
+    /// A track or video is playing.
     Playing,
+    /// A track or video is loaded and paused.
     Paused,
 }
 
 impl MprisPlaybackStatus {
+    /// The status as the MPRIS `PlaybackStatus` property spells it.
     fn as_str(&self) -> &'static str {
         match self {
             MprisPlaybackStatus::Stopped => "Stopped",
@@ -356,6 +360,7 @@ impl MprisHandle {
 
 /// The main MPRIS MediaPlayer2 interface
 struct MprisRoot {
+    /// Where the root interface's calls (`Raise`, `Quit`) are sent.
     // Used via self.command_tx.send() in interface methods below, but compiler can't see through #[interface] macro
     #[allow(dead_code)]
     command_tx: mpsc::UnboundedSender<MprisCommand>,
@@ -439,7 +444,9 @@ impl MprisRoot {
 
 /// The MPRIS Player interface
 struct MprisPlayer {
+    /// Where the calls an MPRIS client makes are sent, for the app to act on.
     command_tx: mpsc::UnboundedSender<MprisCommand>,
+    /// The state the app last published, which the properties are read from.
     state_rx: watch::Receiver<MprisState>,
 }
 
@@ -679,7 +686,9 @@ impl MprisPlayer {
 /// `AddTrack` / `RemoveTrack` are no-ops because `CanEditTracks` is
 /// `false` — the queue is managed by the applet's own UI.
 struct MprisTrackList {
+    /// Where `GoTo` is sent, for the app to act on.
     command_tx: mpsc::UnboundedSender<MprisCommand>,
+    /// The state the app last published, which the track list is read from.
     state_rx: watch::Receiver<MprisState>,
 }
 

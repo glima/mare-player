@@ -29,7 +29,9 @@ use cosmic::iced::core::{Clipboard, Element, Event, Layout, Length, Point, Recta
 
 /// A virtual list of equally tall rows. See the [module docs](self).
 pub struct FixedHeightList<'a, T, Message, Theme, Renderer> {
+    /// What the list shows, one row per item.
     items: &'a [T],
+    /// Builds the row of an item, given its index.
     view_item: Box<dyn Fn(usize, &'a T) -> Element<'a, Message, Theme, Renderer> + 'a>,
     /// The rows in view, in the same order as [`State::rows`]. Rebuilt from
     /// `view_item` the first time this widget instance handles an event,
@@ -46,11 +48,16 @@ impl<'a, T, Message, Theme, Renderer> FixedHeightList<'a, T, Message, Theme, Ren
 
 /// One row in view: its index, where it sits, and its widget state.
 struct Row {
+    /// Which item the row shows.
     index: usize,
+    /// The row's layout, placed at `index * height`.
     node: layout::Node,
+    /// The row's widget state.
     tree: Tree,
 }
 
+/// What the list keeps between frames: the rows in view, and what they were
+/// built for and measured with.
 struct State {
     /// Which items the rows were built for: the slice's address and length.
     /// A different slice means different tracks, so the rows start over.

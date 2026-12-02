@@ -156,6 +156,7 @@ impl AppModel {
     }
 }
 
+/// The translated name of a search category, for its chip and its heading.
 fn category_label(category: SearchCategory) -> String {
     match category {
         SearchCategory::Tracks => fl!("tracks"),

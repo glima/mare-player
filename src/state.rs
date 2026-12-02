@@ -51,6 +51,7 @@ use cosmic::widget::image::Handle;
 pub(crate) struct HandleCache {
     /// URL → (handle, last-access counter)
     map: HashMap<String, (cosmic::widget::image::Handle, Cell<u64>)>,
+    /// How many handles are kept before the least recently used is evicted.
     capacity: usize,
     /// Monotonic access counter, bumped on every `get` and `insert`.
     counter: Cell<u64>,
@@ -158,6 +159,7 @@ const DISCRETE_REPEAT_WINDOW: Duration = Duration::from_millis(25);
 
 /// A discrete scroll event, kept to recognise the duplicate that follows it.
 struct Discrete {
+    /// When it arrived.
     at: Instant,
     /// The line count it carried; a duplicate carries the same one.
     y: f32,
@@ -250,6 +252,7 @@ pub struct AppModel {
     /// rows (clicking one plays the category from there). Rebuilt with
     /// `search_rows` so rendering doesn't clone them every frame.
     pub(crate) search_tracks_arc: Arc<[Track]>,
+    /// The loaded search videos, likewise.
     pub(crate) search_videos_arc: Arc<[Track]>,
     /// User playlists
     pub(crate) user_playlists: Vec<Playlist>,
@@ -555,7 +558,9 @@ impl AppModel {
 /// back (see `AppModel::handle_navigate_back`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct NavEntry {
+    /// The view to go back to.
     pub view: ViewState,
+    /// How far its list was scrolled when it was left, in pixels from the top.
     pub list_offset: f32,
 }
 

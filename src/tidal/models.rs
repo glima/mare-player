@@ -583,14 +583,20 @@ pub struct SearchResults {
 /// Server-side match counts per search category. See [`SearchResults::totals`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SearchTotals {
+    /// How many tracks match.
     pub tracks: u32,
+    /// How many artists match.
     pub artists: u32,
+    /// How many albums match.
     pub albums: u32,
+    /// How many playlists match.
     pub playlists: u32,
+    /// How many music videos match.
     pub videos: u32,
 }
 
 impl SearchTotals {
+    /// The count for `category`.
     pub fn get(self, category: SearchCategory) -> u32 {
         match category {
             SearchCategory::Tracks => self.tracks,
@@ -601,6 +607,7 @@ impl SearchTotals {
         }
     }
 
+    /// The count for `category`, to be set.
     fn get_mut(&mut self, category: SearchCategory) -> &mut u32 {
         match category {
             SearchCategory::Tracks => &mut self.tracks,
@@ -616,10 +623,15 @@ impl SearchTotals {
 /// categories ("Top") or the full, pageable list of one of these.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SearchCategory {
+    /// Audio tracks.
     Tracks,
+    /// Artists.
     Artists,
+    /// Albums.
     Albums,
+    /// Playlists.
     Playlists,
+    /// Music videos, each a playable [`Track`] with `is_video` set.
     Videos,
 }
 
@@ -661,9 +673,14 @@ pub enum SearchRow {
 /// TIDAL recommendations engine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlaybackSourceKind {
+    /// An album's page. Reported as `ALBUM`.
     Album,
+    /// A playlist's page. Reported as `PLAYLIST`.
     Playlist,
+    /// A mix, or a track's radio once the id of the mix behind it is known.
+    /// Reported as `MIX`.
     Mix,
+    /// An artist's top tracks. Reported as `ARTIST`.
     Artist,
     /// Track-seeded radio (TIDAL's "Radio" feature: pick a track, get a
     /// generated station of similar tracks).  Emits `TRACK_RADIO` as the
@@ -697,6 +714,7 @@ impl PlaybackSourceKind {
 /// TIDAL id, and a human-readable name for UI display.
 #[derive(Debug, Clone)]
 pub struct PlaybackSource {
+    /// What kind of container the queue was started from.
     pub kind: PlaybackSourceKind,
     /// TIDAL id appropriate to `kind`.  For `Track` contexts this is
     /// typically the track id itself — the play still attributes
@@ -712,12 +730,15 @@ impl PlaybackSource {
     pub fn album(id: impl Into<String>, name: impl Into<String>) -> Self {
         Self { kind: PlaybackSourceKind::Album, id: id.into(), display_name: name.into() }
     }
+    /// A session started from a playlist, named by its UUID.
     pub fn playlist(uuid: impl Into<String>, name: impl Into<String>) -> Self {
         Self { kind: PlaybackSourceKind::Playlist, id: uuid.into(), display_name: name.into() }
     }
+    /// A session started from a mix, named by its id.
     pub fn mix(id: impl Into<String>, name: impl Into<String>) -> Self {
         Self { kind: PlaybackSourceKind::Mix, id: id.into(), display_name: name.into() }
     }
+    /// A session started from an artist's top tracks.
     pub fn artist(id: impl Into<String>, name: impl Into<String>) -> Self {
         Self { kind: PlaybackSourceKind::Artist, id: id.into(), display_name: name.into() }
     }
@@ -840,7 +861,16 @@ pub enum FeedItem {
     /// A new album or single released by a followed artist.
     AlbumRelease(Album),
     /// A monthly listening history mix.
-    HistoryMix { id: String, title: String, subtitle: String, image_url: Option<String> },
+    HistoryMix {
+        /// The mix's id.
+        id: String,
+        /// Its title, as TIDAL gives it.
+        title: String,
+        /// The line TIDAL gives under the title.
+        subtitle: String,
+        /// Its picture, if it has one.
+        image_url: Option<String>,
+    },
 }
 
 // ── Explore (TIDAL browse pages) ────────────────────────────────────
@@ -852,7 +882,9 @@ pub enum FeedItem {
 /// A fully parsed TIDAL browse page (e.g. "explore", a genre, a mood).
 #[derive(Debug, Clone, Default)]
 pub struct ExplorePage {
+    /// The page's title, shown in the view's header.
     pub title: String,
+    /// Its sections, in the order TIDAL lists them.
     pub sections: Vec<ExploreSection>,
 }
 
@@ -860,33 +892,66 @@ pub struct ExplorePage {
 #[derive(Debug, Clone)]
 pub enum ExploreSection {
     /// Top "Featured" carousel of promo cards.
-    Featured { title: String, items: Vec<ExploreCard> },
+    Featured {
+        /// The section's heading.
+        title: String,
+        /// The cards, in order.
+        items: Vec<ExploreCard>,
+    },
     /// A cloud/grid of links to other browse pages
     /// (Genres, Moods & Activities, Decades, More).
-    Links { title: String, links: Vec<PageLink> },
+    Links {
+        /// The section's heading.
+        title: String,
+        /// The links, in order.
+        links: Vec<PageLink>,
+    },
     /// Horizontal list of albums.
-    Albums { title: String, albums: Vec<Album> },
+    Albums {
+        /// The section's heading.
+        title: String,
+        /// The albums, in order.
+        albums: Vec<Album>,
+    },
     /// Horizontal list of playlists.
-    Playlists { title: String, playlists: Vec<Playlist> },
+    Playlists {
+        /// The section's heading.
+        title: String,
+        /// The playlists, in order.
+        playlists: Vec<Playlist>,
+    },
     /// Horizontal list of artists.
-    Artists { title: String, artists: Vec<Artist> },
+    Artists {
+        /// The section's heading.
+        title: String,
+        /// The artists, in order.
+        artists: Vec<Artist>,
+    },
 }
 
 /// A featured promo card: an image plus a navigation target.
 #[derive(Debug, Clone)]
 pub struct ExploreCard {
+    /// The card's headline.
     pub title: String,
+    /// A second line under the headline, if TIDAL gave one.
     pub subtitle: Option<String>,
+    /// The card's picture, if it has one.
     pub image_url: Option<String>,
+    /// Where the card leads when pressed.
     pub target: ExploreTarget,
 }
 
 /// Where an explore card or link points when activated.
 #[derive(Debug, Clone)]
 pub enum ExploreTarget {
+    /// An album, by its id.
     Album(String),
+    /// A playlist, by its UUID.
     Playlist(String),
+    /// An artist, by their id.
     Artist(String),
+    /// A mix, by its id.
     Mix(String),
     /// Another browse page to load recursively (`/v1/pages/{path}`).
     Page(String),
@@ -897,6 +962,7 @@ pub enum ExploreTarget {
 /// A text link to another browse page (genre, mood, decade, …).
 #[derive(Debug, Clone)]
 pub struct PageLink {
+    /// The link's label.
     pub text: String,
     /// TIDAL page path to load, e.g. `"genre_hip_hop"` or a full
     /// `apiPath` the client normalises before requesting.

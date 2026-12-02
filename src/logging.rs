@@ -19,6 +19,8 @@ use crate::config::LogLevel;
 /// live subscriber. Installed once by `main`.
 type ReloadHook = Box<dyn Fn(LogLevel) + Send + Sync>;
 
+/// The hook `main` installed, if it has. Empty in tests and before logging is
+/// set up, when a change of level has nothing to act on.
 static RELOAD: OnceLock<ReloadHook> = OnceLock::new();
 
 /// Register the console-filter reload hook. Called once from `main` after the

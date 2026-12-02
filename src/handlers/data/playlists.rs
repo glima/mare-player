@@ -21,8 +21,11 @@ use crate::tidal::models::Track;
 /// it was already there).
 #[derive(Debug, Clone)]
 pub struct PlaylistAdd {
+    /// The playlist's title, for the note that says where the item went.
     pub title: String,
+    /// The playlist's UUID.
     pub uuid: String,
+    /// Whether the item was added; `false` if it was already in the playlist.
     pub added: bool,
 }
 

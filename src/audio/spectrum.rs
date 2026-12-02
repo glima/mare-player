@@ -246,14 +246,18 @@ impl SpectrumAnalyzer {
     }
 }
 
-/// Thread-safe spectrum analyzer wrapper
 impl std::fmt::Debug for SharedSpectrumAnalyzer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SharedSpectrumAnalyzer").finish_non_exhaustive()
     }
 }
 
+/// A [`SpectrumAnalyzer`] behind a mutex, to be shared between the playback
+/// pipeline's tap, which pushes samples on a GStreamer thread, and the
+/// visualizer, which computes the bands on the UI thread. Cloning it shares
+/// the same analyzer.
 pub struct SharedSpectrumAnalyzer {
+    /// The analyzer itself.
     inner: Arc<Mutex<SpectrumAnalyzer>>,
 }
 

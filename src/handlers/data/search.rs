@@ -1,6 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Search message handlers for Maré Player.
+//! Search: the query as it is typed, the results, and further pages of them.
+//!
+//! A keystroke starts a 300 ms timer, and only the latest timer searches
+//! ([`AppModel::handle_search_query_changed`],
+//! [`AppModel::handle_perform_search_debounced`]). One request asks for all
+//! five categories at once, [`SEARCH_LIMIT`] of each, and is painted twice:
+//! from the view cache under `search:<query>`, then from TIDAL
+//! ([`AppModel::perform_search`]).
+//!
+//! The view shows either a few of each category or one category in full.
+//! In full, a category TIDAL has more of offers "load more", which fetches
+//! [`SEARCH_PAGE_LIMIT`] further results and appends them where they belong
+//! ([`AppModel::handle_load_more_search_results`]). A page that arrives
+//! after the query or the list moved on is dropped
+//! ([`AppModel::handle_more_search_results_loaded`]).
+//!
+//! The rows on screen are a flattening of the results
+//! ([`AppModel::rebuild_search_rows`]), rebuilt whenever the results or the
+//! category change.
 
 use cosmic::prelude::*;
 

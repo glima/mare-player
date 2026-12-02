@@ -47,23 +47,37 @@ static MENU_ID: LazyLock<cosmic::widget::Id> = LazyLock::new(|| cosmic::widget::
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TidalMenuAction {
     // Navigate
+    /// Go to the main menu.
     ShowCollection,
+    /// Open search.
     ShowSearch,
+    /// Open Mixes & Radio.
     ShowMixes,
+    /// Open the playlists.
     ShowPlaylists,
+    /// Open the favourite albums.
     ShowAlbums,
+    /// Open the favourite tracks.
     ShowFavoriteTracks,
+    /// Open the followed artists.
     ShowProfiles,
 
     // Playback
+    /// Play, or pause.
     TogglePlayPause,
+    /// Skip to the next track in the queue.
     NextTrack,
+    /// Back to the start of the track, or to the track before.
     PreviousTrack,
+    /// The next of the four modes: in order, shuffle, repeat all, repeat one.
     CyclePlaybackMode,
+    /// Stop, and clear what is playing.
     StopPlayback,
 
     // Account
+    /// Open the settings.
     ShowSettings,
+    /// Sign out of TIDAL.
     Logout,
 }
 

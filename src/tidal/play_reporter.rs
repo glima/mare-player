@@ -29,15 +29,20 @@ use uuid::Uuid;
 /// via [`InProgressPlay::finalize`] when the track ends.
 #[derive(Debug, Clone)]
 pub struct InProgressPlay {
+    /// A fresh UUID for this listen, sent as the event's `playbackSessionId`.
     pub session_id: String,
+    /// The track listened to.
     pub track_id: String,
     /// e.g. `"HI_RES_LOSSLESS"`, `"LOSSLESS"`, `"HIGH"`, `"LOW"`.
     pub quality: String,
     /// Container that started this listen: `"ALBUM"`, `"PLAYLIST"`,
     /// `"MIX"`, `"ARTIST"`, or `"TRACK"` when there is no container.
     pub source_type: Option<String>,
+    /// The id of that container; the track's own id when there is none.
     pub source_id: Option<String>,
+    /// When the listen began, in Unix milliseconds.
     pub start_ts_ms: u64,
+    /// Where in the track the listen began, in seconds.
     pub start_position_s: f64,
     /// High-water mark of the position seen during this listen.  Track
     /// position can drop briefly at end-of-track when the engine resets
@@ -103,6 +108,7 @@ impl InProgressPlay {
     }
 }
 
+/// Now, in Unix milliseconds.
 fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }

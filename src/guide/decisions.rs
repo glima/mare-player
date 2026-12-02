@@ -46,6 +46,7 @@
 //! | Only an explicit "unavailable" moves the queue on | [`classify_playback_error`](crate::tidal::client::classify_playback_error), [`AppModel::handle_playback_failure`] |
 //! | No `unwrap`, `expect`, `panic!` or indexing in `src/` | `[lints.clippy]` in `Cargo.toml`, denied |
 //! | Every string in every language | `just i18n-check` |
+//! | Every item has a doc comment, private ones included | `missing_docs` and `clippy::missing_docs_in_private_items`, in both crates' `Cargo.toml` |
 //! | Dependencies are GPL-3.0-compatible | `deny.toml`, `cargo deny` |
 //!
 //! # One place changes the model
@@ -274,6 +275,9 @@
 //! - **Names say what a function is for.** `view_*` draws, `handle_*`
 //!   answers a message, `load_*` starts a request and returns its task,
 //!   `rebuild_*` makes a view's rows again from the model.
+//! - **Everything is documented**: every module, type, field, variant,
+//!   function and constant, private ones included, says what it is for.
+//!   Test code is the exception.
 //! - **A comment says why**, and where a number was measured, what was
 //!   measured. "Debounce 150 ms" is a guess; "TIDAL takes 180 to 400 ms to
 //!   answer, so 150 disappears under it" can be checked.

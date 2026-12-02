@@ -38,11 +38,18 @@
 //! # How these pages are kept true
 //!
 //! They are doc comments, so they are read by whoever reads the code, and
-//! they are built by `just check`, which fails on a link that leads nowhere:
-//! a function that is renamed or removed takes down the build of the page
-//! that names it. Where a page gives a number that the code has a name for
-//! (a timeout, a limit), it links the constant, and the constant is what
-//! counts. The diagrams are checked to parse by `just mermaid-check`.
+//! `just check` holds them to what a machine can tell:
+//!
+//! - **A link to an item** that was renamed or removed fails the build of
+//!   the page that names it (`just doc`). Where a page gives a number that
+//!   the code has a name for (a timeout, a limit), it links the constant,
+//!   and the constant is what counts.
+//! - **A link to a section** (`flows#skipping-fast`) whose heading was
+//!   reworded fails `just doc-links`. rustdoc itself does not look.
+//! - **A diagram** that does not parse fails `just mermaid-check`.
+//! - **An item without a doc comment**, public or private, fails clippy:
+//!   the module pages these link to have something to say about everything
+//!   in them.
 //!
 //! What a sentence or a diagram *says* is checked by nobody but its reader.
 //! If one disagrees with the code, the code is right and the page wants

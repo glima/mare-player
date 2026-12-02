@@ -89,7 +89,10 @@ check *args:
     set -euo pipefail
     echo "Checking formatting..."
     cargo fmt --all -- --check
-    cargo clippy --all-features {{ args }} -- -W dead_code -D warnings
+    cargo clippy --workspace --all-features {{ args }} -- -W dead_code -D warnings
+    # --all-features compiles out what only the standalone build has (its
+    # header menu, its window layout), so that is linted on its own.
+    cargo clippy --no-default-features --features wgpu {{ args }} -- -W dead_code -D warnings
     # Clippy above deliberately omits --all-targets: the production lint set
     # (unwrap_used, indexing_slicing, …) is wrong for test code. That leaves
     # integration tests uncompiled, so build them here — a signature change in
@@ -116,6 +119,8 @@ check *args:
     # Fails on a doc link to an item that was renamed or removed, which is
     # what keeps the documentation from describing code that is gone.
     just doc
+    echo "Checking the section links in the documentation..."
+    just doc-links
     echo "Checking the diagrams in the documentation..."
     just mermaid-check
     echo "Checking dependency licences..."
@@ -256,6 +261,10 @@ doc *args:
 
 # Build documentation and open in browser
 doc-open: (doc '--open')
+
+# Check the links to sections (`page#section`) in the built documentation, which rustdoc does not
+doc-links:
+    python3 tools/doc-links/check.py "{{ cargo-target-dir / 'doc' }}" cosmic_applet_mare mare_video_window
 
 # Parse the Mermaid diagrams in the doc comments, which rustdoc builds without reading
 mermaid-check:

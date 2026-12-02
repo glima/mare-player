@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Provides localization support for this crate.
+//! Translations: the Fluent files under `i18n/`, embedded in the binary.
+//!
+//! Every language's `cosmic_applet_mare.ftl` is compiled in
+//! ([`Localizations`]). [`init`] is called once from `main` with the
+//! languages the desktop asks for, and from then on the [`fl!`](crate::fl)
+//! macro resolves a message id in the language selected, falling back to
+//! English. `just i18n-check` holds every language to the
+//! English keys, so the fallback is for a language Maré has no file for,
+//! not for a missing string.
 
 use std::sync::LazyLock;
 
@@ -18,16 +26,19 @@ pub fn init(requested_languages: &[LanguageIdentifier]) {
     }
 }
 
-// Get the `Localizer` to be used for localizing this library.
+/// The `Localizer` that selects languages for this crate's translations.
 #[must_use]
 pub fn localizer() -> Box<dyn Localizer> {
     Box::from(DefaultLocalizer::new(&*LANGUAGE_LOADER, &Localizations))
 }
 
+/// The `i18n/` directory, embedded at build time.
 #[derive(RustEmbed)]
 #[folder = "i18n/"]
 struct Localizations;
 
+/// The loaded translations that [`fl!`](crate::fl) reads. The fallback
+/// language (English) is loaded on first use; [`init`] adds the requested ones.
 pub static LANGUAGE_LOADER: LazyLock<FluentLanguageLoader> = LazyLock::new(|| {
     let loader: FluentLanguageLoader = fluent_language_loader!();
 

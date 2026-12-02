@@ -23,7 +23,9 @@ use tokio::sync::mpsc::UnboundedSender;
 /// A running `mare-video-window` child process and the writer half of its
 /// stdin pipe. Dropping (or [`kill`](Self::kill)ing) it terminates the child.
 pub struct VideoWindowChild {
+    /// The running process, kept to kill and reap it.
     child: Child,
+    /// Its stdin, which commands are written to a line at a time.
     stdin: ChildStdin,
 }
 

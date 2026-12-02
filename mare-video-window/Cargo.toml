@@ -16,3 +16,10 @@ path = "src/main.rs"
 # the parent applet hands down a resolved video URL and this just plays it in
 # a real toplevel window (the video sink owns the window), driven over a pipe.
 gstreamer = "0.25"
+
+[lints.rust]
+# Everything is documented, private items included, as in the player's crate.
+missing_docs = "warn"
+
+[lints.clippy]
+missing_docs_in_private_items = "warn"

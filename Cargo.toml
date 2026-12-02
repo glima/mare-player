@@ -209,6 +209,10 @@ inherits = "release"
 strip = false
 
 [lints.rust]
+# Everything is documented, private items included (the clippy lint below is
+# the half of this that covers them). `just check` runs clippy with
+# `-D warnings`, so an item added without a doc comment fails it.
+missing_docs = "warn"
 unreachable_pub = "warn" # Warn on `pub` items that are not reachable from the crate root — helps find dead code in binary crates
 
 [lints.clippy]
@@ -221,6 +225,7 @@ indexing_slicing = "deny" # Ban array[index] and slice[i] — use .get(i) instea
 manual_assert = "deny"    # Prefer assert!(), assert_eq!(), etc. over manual if-else + panic! — it's cleaner and idiomatic
 panic = "deny"            # Disallow any usage of panic! macro — panics in production can crash the program
 unwrap_used = "deny"      # Avoid .unwrap() — it panics on None/Err; prefer match or ? for error propagation
+missing_docs_in_private_items = "warn" # Every item says what it is for, private ones included; see `missing_docs` above
 wildcard_imports = "deny" # Ban use foo::* — use explicit imports for clarity and to avoid namespace pollution
 
 [lints.rustdoc]

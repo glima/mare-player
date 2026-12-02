@@ -51,7 +51,9 @@ pub use video_window::VideoWindowChild;
 /// A single decoded video frame in tightly-packed RGBA8.
 #[derive(Clone)]
 pub struct VideoFrame {
+    /// Width in pixels.
     pub width: u32,
+    /// Height in pixels.
     pub height: u32,
     /// `width * height * 4` bytes, row-major, no stride padding.
     pub rgba: Arc<Vec<u8>>,
@@ -127,6 +129,7 @@ pub enum MediaKind {
 }
 
 impl MediaKind {
+    /// Whether a pipeline of this kind decodes a picture as well as sound.
     fn has_video(self) -> bool {
         matches!(self, MediaKind::Video)
     }
@@ -422,14 +425,19 @@ fn make_playbin() -> Result<gst::Element, String> {
 /// Dropping the player tears the pipeline down (sets it to `Null`), stopping
 /// both audio and (if present) video.
 pub struct MediaPlayer {
+    /// The `playbin3` (or `playbin`) element: the whole pipeline.
     playbin: gst::Element,
+    /// The pipeline's bus, drained by [`Self::poll`].
     bus: gst::Bus,
     /// The named `rg` `volume` element, for live replay-gain adjustment.
     rg_volume: gst::Element,
     /// Latest decoded video frame (always present, only populated for video).
     frame: FrameBuffer,
+    /// Counts decoded video frames; see [`Self::frame_seq`].
     seq: Arc<AtomicU64>,
+    /// Set once the stream has reached its end; see [`Self::is_eos`].
     eos: Arc<AtomicBool>,
+    /// Set once the pipeline has reported an error.
     errored: Arc<AtomicBool>,
     /// What the user wants: `true` = should be playing, `false` = paused.
     /// Drives buffering-aware resume on network streams.
@@ -445,6 +453,7 @@ pub struct MediaPlayer {
     /// Whether the initial `STREAM_START` has been seen (so it isn't counted
     /// as a transition).
     first_stream_seen: Arc<AtomicBool>,
+    /// Whether this pipeline plays a track or a music video.
     kind: MediaKind,
 }
 
@@ -493,6 +502,10 @@ impl MediaPlayer {
         Self::build(uri, MediaKind::Video, analyzer, replay_gain_db, Some(position_secs))
     }
 
+    /// Build and start a pipeline for `uri`: the playbin, its audio sink bin
+    /// (and video sink bin for [`MediaKind::Video`]), the replay gain and the
+    /// gapless handler. With `position_secs` the stream starts paused and is
+    /// sought there before it plays; without, it plays from the beginning.
     fn build(
         uri: &str,
         kind: MediaKind,

@@ -30,8 +30,11 @@ use std::{env, fs, io};
 /// One test: what it is called, the modules it is inside within its file,
 /// and whether it only runs when asked for.
 struct Test {
+    /// The test function's name.
     name: String,
+    /// The modules the test is inside within its file, outermost first.
     group: Vec<String>,
+    /// Whether it carries `#[ignore]`.
     ignored: bool,
 }
 

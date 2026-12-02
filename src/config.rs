@@ -158,6 +158,7 @@ pub enum SortKey {
 /// How a collection list is ordered: a key and a direction. Defaults to A–Z.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ListSort {
+    /// What the list is ordered by.
     pub key: SortKey,
     /// Z–A, or newest first.
     pub descending: bool,

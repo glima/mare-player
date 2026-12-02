@@ -44,16 +44,3 @@ pub const VOLUME_BAR_WIDTH: f32 = 4.0;
 /// Used by both the panel button (scroll on icon) and the standalone
 /// now-playing bar (scroll on volume icon) to keep the feel consistent.
 pub const VOLUME_STEP: f32 = 0.05;
-
-// =============================================================================
-// Cache Directory
-// =============================================================================
-
-/// XDG cache subdirectory name, matching the application identity.
-///
-/// Resolves to `$XDG_CACHE_HOME/<CACHE_DIR_NAME>/` at runtime
-/// (e.g. `~/.cache/cosmic-applet-mare/` or `~/.cache/mare-player/`).
-#[cfg(feature = "panel-applet")]
-pub const CACHE_DIR_NAME: &str = "cosmic-applet-mare";
-#[cfg(not(feature = "panel-applet"))]
-pub const CACHE_DIR_NAME: &str = "mare-player";

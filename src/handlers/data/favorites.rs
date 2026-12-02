@@ -53,6 +53,8 @@ fn collation_key(name: &str) -> String {
     name.nfd().filter(|c| !is_combining_mark(*c)).flat_map(char::to_lowercase).collect()
 }
 
+/// Now, in Unix milliseconds: the date given to an item liked or followed
+/// in the app, until the next load brings TIDAL's own.
 fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }

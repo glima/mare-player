@@ -66,7 +66,9 @@ fn concise_error(error: &str) -> String {
 /// word, such as a confirmation or an available update (green).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum BannerKind {
+    /// Something went wrong. Red.
     Error,
+    /// A confirmation, or an available update. Green.
     Info,
 }
 

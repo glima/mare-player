@@ -34,6 +34,7 @@ pub const PASTE_REDIRECT_URI: &str = "https://tidal.com/android/login/auth";
 
 /// Bus name the running instance owns so a callback process can find it.
 const BUS_NAME: &str = "io.github.cosmic_applet_mare.Login";
+/// The object path the login callback is served at.
 const OBJECT_PATH: &str = "/io/github/cosmic_applet_mare/Login";
 
 /// Keeps the service's bus connection alive for the life of the process.
@@ -41,6 +42,7 @@ static CONNECTION: std::sync::OnceLock<zbus::Connection> = std::sync::OnceLock::
 
 /// The D-Bus object a callback process talks to.
 struct LoginCallback {
+    /// Where a received callback URI is sent on to the app.
     uri_tx: mpsc::UnboundedSender<String>,
 }
 

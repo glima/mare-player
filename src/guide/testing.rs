@@ -125,11 +125,12 @@
 //! | Check | Fails on |
 //! |---|---|
 //! | `cargo fmt --check` | Code not formatted |
-//! | `cargo clippy --all-features -D warnings` | Any warning, dead code, and in `src/` any `unwrap`, `expect`, `panic!` or indexing |
+//! | `cargo clippy -D warnings`, on the workspace with every feature and again as the standalone build | Any warning, dead code, an item without a doc comment, and in `src/` any `unwrap`, `expect`, `panic!` or indexing |
 //! | `cargo test --no-run --all-features` | A test that no longer compiles |
 //! | `cargo machete` | A dependency nothing uses |
 //! | `cog check` | A commit since the last release that is not a Conventional Commit |
 //! | `just doc` | A rustdoc warning: most often a link in these pages to something renamed or removed |
+//! | `just doc-links` | A link to a section of a page that has no such section |
 //! | `just mermaid-check` | A diagram in these pages that does not parse |
 //! | `cargo deny check licenses` | A dependency under a licence that is not on the list |
 //! | `cargo audit` | A security advisory against a dependency, unless listed with the reason it cannot bite |

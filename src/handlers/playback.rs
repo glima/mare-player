@@ -1101,6 +1101,10 @@ impl AppModel {
         self.handle_adjust_volume(change)
     }
 
+    /// Change the volume by `delta` (a step is ±0.05), clamped to 0..=1. The
+    /// new level is set on whichever of the audio pipeline, the inline video
+    /// pipeline and the video window exists, saved to the settings, and shown
+    /// for a moment in the volume bar.
     pub fn handle_adjust_volume(&mut self, delta: f32) -> Task<cosmic::Action<Message>> {
         // Adjust volume by delta (typically ±0.05 per scroll step)
         let new_volume = (self.volume_level + delta).clamp(0.0, 1.0);

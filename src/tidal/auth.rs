@@ -15,7 +15,10 @@ use keyring::Entry;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, error, info, warn};
 
+/// The keyring service the session is stored under. The same in both builds,
+/// so the applet and the standalone window share one sign-in.
 const SERVICE_NAME: &str = "cosmic-applet-mare";
+/// The keyring entry, within the service, that holds the session.
 const SESSION_KEY: &str = "tidal_session";
 
 /// Stored authentication tokens
@@ -131,12 +134,14 @@ impl UserProfile {
     }
 }
 
+/// Where signing in stands. Kept by [`AuthManager`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AuthState {
     /// Not authenticated, need to start login flow
     NotAuthenticated,
-    /// Waiting for the user to finish signing in in their browser and paste
-    /// the redirect URL back.
+    /// Waiting for the user to finish signing in in their browser. The
+    /// result comes back by the `tidal://` callback, or as the redirect URL
+    /// pasted into the login view.
     AwaitingUserAuth {
         /// The TIDAL authorize URL the user was sent to.
         authorize_url: String,

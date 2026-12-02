@@ -61,7 +61,9 @@ const UNKNOWN_TOTAL: i64 = -1;
 /// non-disposable table.)
 #[derive(Clone, Copy)]
 enum Evicted {
+    /// The `image` table: covers, by URL.
     Image,
+    /// The `view_cache` table: a view's last answer from TIDAL.
     ViewCache,
 }
 
@@ -91,15 +93,19 @@ impl Evicted {
 /// held, which is what orders the updates — the atomics exist so that the
 /// shared handle stays `Sync` without a second lock.
 struct Totals {
+    /// Bytes in the `image` table.
     image: AtomicI64,
+    /// Bytes in the `view_cache` table.
     view_cache: AtomicI64,
 }
 
 impl Totals {
+    /// Both totals unmeasured.
     fn new() -> Self {
         Self { image: AtomicI64::new(UNKNOWN_TOTAL), view_cache: AtomicI64::new(UNKNOWN_TOTAL) }
     }
 
+    /// The total of `table`.
     fn cell(&self, table: Evicted) -> &AtomicI64 {
         match table {
             Evicted::Image => &self.image,
@@ -111,7 +117,10 @@ impl Totals {
 /// Handle to the cache database. Cheap to clone (shared connection).
 #[derive(Clone)]
 pub struct Db {
+    /// The one connection, shared by every clone. Holding its mutex is what
+    /// serialises the operations.
     conn: Arc<Mutex<turso::Connection>>,
+    /// The evicted tables' sizes, kept in memory.
     totals: Arc<Totals>,
 }
 
@@ -142,6 +151,9 @@ impl Db {
         Ok(me)
     }
 
+    /// Create the tables. If the database was written with another
+    /// [`SCHEMA_VERSION`], the cached tables are dropped first and made anew;
+    /// `play_history` is never among them.
     async fn init_schema(&self) -> turso::Result<()> {
         let conn = self.conn.lock().await;
 

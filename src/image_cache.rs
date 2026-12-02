@@ -18,8 +18,11 @@ use tracing::{debug, error};
 /// Avoids the cost of re-encoding to PNG just to have iced decode it again.
 #[derive(Debug)]
 pub struct RgbaPixels {
+    /// Width in pixels.
     pub width: u32,
+    /// Height in pixels.
     pub height: u32,
+    /// `width * height * 4` bytes of RGBA, row by row.
     pub pixels: Vec<u8>,
 }
 

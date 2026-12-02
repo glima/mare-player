@@ -22,7 +22,9 @@ pub struct AvailableUpdate {
 /// The parts of GitHub's release object we read.
 #[derive(Debug, Deserialize)]
 struct Release {
+    /// The release's tag, `v1.2.3`.
     tag_name: String,
+    /// The release's page on GitHub, where its notes are.
     html_url: String,
 }
 
