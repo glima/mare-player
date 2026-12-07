@@ -9,11 +9,13 @@
 //!   once that is known, from which container, at what quality, and whether
 //!   the listener picked it.
 //!
-//! Nothing else is kept. The history is the tracks by their latest play
+//! Nothing else is kept. A start that was not a skip is a play
+//! ([`COUNTED`]). The history is the tracks by their latest play
 //! ([`Db::get_history`]), and the stats are counted from the two tables
 //! when they are asked for ([`Db::play_stats`]): there is no list of the
 //! history to keep in step with the plays, and no count to keep in step
-//! with either.
+//! with either. The skips are kept as what they are, starts with their
+//! few seconds, for what may be asked of them later.
 //!
 //! This module knows the tables, not the player: its rows are texts and
 //! numbers, and what they mean is the business of who writes them
@@ -126,9 +128,8 @@ pub struct StatsLimits {
 
 /// What the plays add up to: the answer of [`Db::play_stats`].
 ///
-/// All but [`listened_ms`](Self::listened_ms) and
-/// [`first_day`](Self::first_day) count the plays that were not skips
-/// ([`COUNTED`]).
+/// All but [`listened_ms`](Self::listened_ms) count the starts that were
+/// not skips ([`COUNTED`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PlayStats {
     /// Different tracks and videos played.
@@ -141,7 +142,7 @@ pub struct PlayStats {
     /// known, skips too.
     pub listened_ms: u64,
     /// The day of the first play, in days since 1970-01-01 where it was
-    /// heard.
+    /// heard. `None` when nothing was played, whatever was skipped.
     pub first_day: Option<i64>,
     /// Plays in each hour of the day they were heard in, midnight first.
     pub by_hour: [u32; 24],
@@ -345,12 +346,14 @@ impl Db {
         }
     }
 
-    /// The history: every track that was played, each once, with when it
-    /// last started, the latest first.
+    /// The history: every track that was played, each once, with when its
+    /// latest play started, the latest first. A track that was only ever
+    /// skipped is not in it, and one skipped since it was last played is
+    /// where that play put it.
     pub async fn get_history(&self) -> Vec<(TrackRow, i64)> {
         let sql = format!(
             "SELECT {TRACK_COLUMNS}, latest.started_at
-             FROM (SELECT track_id, MAX(started_at) AS started_at FROM play GROUP BY track_id) latest
+             FROM (SELECT p.track_id, MAX(p.started_at) AS started_at FROM {PLAYS} WHERE {COUNTED} GROUP BY p.track_id) latest
              JOIN track t ON t.id = latest.track_id
              ORDER BY latest.started_at DESC"
         );
@@ -408,7 +411,7 @@ impl Db {
         if let Some(row) = self.select("play_stats time", "SELECT SUM(listened_ms) FROM play", ()).await.first() {
             stats.listened_ms = count(row, 0);
         }
-        let sql = format!("SELECT {DAY} FROM play p ORDER BY p.started_at LIMIT 1");
+        let sql = format!("SELECT {DAY} FROM {PLAYS} WHERE {COUNTED} ORDER BY p.started_at LIMIT 1");
         stats.first_day = self.select("play_stats first day", &sql, ()).await.first().and_then(|row| integer(row, 0));
 
         let sql = format!(
@@ -509,8 +512,16 @@ mod tests {
         // as it is now.
         let renamed = TrackRow { title: "A, remastered".into(), cover_url: None, is_video: true, ..a.clone() };
         db.put_play_start(&renamed, &at(400)).await;
-        assert_eq!(db.get_history().await, [(renamed, 400), (b, 300), (c, 200)]);
+        assert_eq!(db.get_history().await, [(renamed.clone(), 400), (b.clone(), 300), (c.clone(), 200)]);
         assert_eq!(db.play_rows().await.len(), 4, "and each play is kept");
+
+        // A skip is not a play. A track skipped after it was played stays
+        // where its play put it, and one only ever skipped is not there,
+        // though both skips are kept.
+        play(&db, &b, 500, 5_000).await;
+        play(&db, &track("d", "Low", "z"), 600, 29_999).await;
+        assert_eq!(db.get_history().await, [(renamed, 400), (b, 300), (c, 200)]);
+        assert_eq!(db.play_rows().await.len(), 6);
     }
 
     #[tokio::test]
@@ -572,7 +583,13 @@ mod tests {
         let stats = db.play_stats(LIMITS).await;
         assert_eq!((stats.tracks, stats.artists, stats.albums), (5, 3, 2));
         assert_eq!(stats.listened_ms, 440_000);
-        assert_eq!(stats.first_day, Some(2), "the first play, a skip though it was");
+        assert_eq!(stats.first_day, Some(3), "the first play, not the skip the day before");
+
+        // With nothing but skips, nothing was played yet.
+        db.clear_plays().await;
+        play(&db, &track("skipped", "Low", "z"), 2 * DAY_MS, 10_000).await;
+        let skips = db.play_stats(LIMITS).await;
+        assert_eq!((skips.tracks, skips.first_day, skips.listened_ms), (0, None, 10_000));
     }
 
     #[tokio::test]

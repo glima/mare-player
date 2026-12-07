@@ -160,17 +160,20 @@
 //! # History
 //!
 //! Every track and video played in this player, most recent first, each
-//! once: a track played again moves to the top. Filtered as the favourite
-//! tracks are, playable, shuffled, and cleared by a button. It is kept on
-//! this machine and is not TIDAL's "Recently Played".
+//! once: a track played again moves to the top. A track is in it once it
+//! has played for thirty seconds or half its length, the mark at which a
+//! listen is reported to TIDAL, and one skipped before that is not.
+//! Filtered as the favourite tracks are, playable, shuffled, and cleared
+//! by a button. It is kept on this machine and is not TIDAL's "Recently
+//! Played".
 //!
-//! What is kept is every play, not only the list: when each track started
-//! and for how long it was listened to, the album, playlist, mix or artist
-//! it was played from, the quality it was served in, and whether it was
-//! picked or came up in the queue. The history is the tracks of those
-//! plays, and the [stats](#stats) are counted from them; nothing shows
-//! what a play was from, its quality or whether it was picked yet.
-//! Clearing the history forgets the plays.
+//! What is kept is every start, skips too, not only the list: when each
+//! track started and for how long it was listened to, the album, playlist,
+//! mix or artist it was played from, the quality it was served in, and
+//! whether it was picked or came up in the queue. The history is the
+//! tracks of those that were not skips, and the [stats](#stats) are
+//! counted from them; nothing shows what a play was from, its quality or
+//! whether it was picked yet. Clearing the history forgets them all.
 //!
 //! A new version of the player whose database is laid out differently
 //! starts it afresh, and the history and the stats with it
@@ -194,20 +197,20 @@
 //! - **Most explored artists:** those with the most different tracks played.
 //! - **Deepest dives:** the days most given to one artist, with how many of
 //!   their tracks.
-//! - **Forgotten favourites:** the hearted tracks not started here for a
+//! - **Forgotten favourites:** the hearted tracks not played here for a
 //!   month ([`FORGOTTEN_AFTER_DAYS`](crate::tidal::play_stats::FORGOTTEN_AFTER_DAYS)),
-//!   those never started here first. The first of them are listed
+//!   those never played here first. The first of them are listed
 //!   ([`FORGOTTEN_ROWS`](crate::views::stats::FORGOTTEN_ROWS)) and the
 //!   heading says how many there are; a row plays from there on, and the
 //!   shuffle button shuffles them all.
 //!
-//! An artist's row opens their page. A skip is not a play: the rule is the
-//! one by which a listen is reported to TIDAL
+//! An artist's row opens their page. A skip is not a play, here as in the
+//! history: the rule is the one by which a listen is reported to TIDAL
 //! ([`listen_counts`](crate::tidal::play_reporter::listen_counts)), and all
-//! but the hours listened and the forgotten favourites count by it. Hours
-//! and days are those of the time zone each play was heard in. What was
-//! played in TIDAL's own apps is not known here. What each number means is
-//! in [`crate::tidal::play_stats`], and the queries that count them in
+//! but the hours listened count by it. Hours and days are those of the
+//! time zone each play was heard in. What was played in TIDAL's own apps
+//! is not known here. What each number means is in
+//! [`crate::tidal::play_stats`], and the queries that count them in
 //! [`crate::cache::plays`].
 //!
 //! *Code:* [`AppModel::view_stats`], [`AppModel::load_stats`],

@@ -450,11 +450,11 @@ impl AppModel {
                 self.visualizer_state.set_active(true);
 
                 let report_task = if resume_at.is_none() {
-                    // Record in local play history and open a TIDAL
-                    // play-attribution session, which finalises the previous
-                    // one and returns the task that reports it.
-                    self.log_play_start(&track);
-                    self.open_play_session(&track)
+                    // Write the play, and open a TIDAL play-attribution
+                    // session for it, which finalises the previous one and
+                    // returns the task that reports it.
+                    let started_at_ms = self.log_play_start(&track);
+                    self.open_play_session(&track, Some(started_at_ms))
                 } else {
                     Task::none()
                 };
@@ -520,8 +520,8 @@ impl AppModel {
             self.playback_position = 0.0;
             self.playback_state = PlaybackState::Playing;
 
-            self.log_play_start(&track);
-            let report_task = self.open_play_session(&track);
+            let started_at_ms = self.log_play_start(&track);
+            let report_task = self.open_play_session(&track, Some(started_at_ms));
 
             let preload_task = Task::done(cosmic::Action::App(Message::PreloadNextTrack));
             let mpris_task = self.update_mpris_state();
@@ -872,6 +872,7 @@ impl AppModel {
                     if let Some(p) = &mut self.current_play {
                         p.observe_position(pos);
                     }
+                    self.count_listen_in_history();
                     // Drive the karaoke-style highlight in the lyrics view.
                     if matches!(self.view_state, crate::state::ViewState::Lyrics)
                         && let (Some(track), Some(lyrics)) =
@@ -1030,6 +1031,7 @@ impl AppModel {
                 if let Some(p) = &mut self.current_play {
                     p.observe_position(pos);
                 }
+                self.count_listen_in_history();
                 // Drive the karaoke-style highlight in the lyrics view.
                 if matches!(self.view_state, crate::state::ViewState::Lyrics)
                     && let (Some(track), Some(lyrics)) =
@@ -1244,7 +1246,12 @@ impl AppModel {
     /// 50% threshold gets reported even if the user skips to the next one.
     /// Returns the task that reports that prior listen, to be run by the
     /// caller.
-    pub(crate) fn open_play_session(&mut self, track: &Track) -> Task<cosmic::Action<Message>> {
+    ///
+    /// `logged_at_ms` is when the track's play started, as it was written
+    /// to the database ([`AppModel::log_play_start`]): the listen times
+    /// that play, and puts the track in the history once it counts. With
+    /// `None` the listen is reported to TIDAL and nothing else.
+    pub(crate) fn open_play_session(&mut self, track: &Track, logged_at_ms: Option<i64>) -> Task<cosmic::Action<Message>> {
         // Finalize whatever was playing before (skip/replace case).
         let report_task = self.finalize_and_report_play_session();
 
@@ -1290,17 +1297,36 @@ impl AppModel {
             0.0,
             track.duration as f64,
         );
-        // The track was put at the head of the history as it started, just
-        // before this: that play is the one this listen will time.
-        play.logged_at_ms =
-            self.play_history.entries().first().filter(|logged| logged.track.id == track.id).map(|logged| logged.played_at_ms);
+        play.logged_at_ms = logged_at_ms;
+        play.uncounted = logged_at_ms.map(|_| track.clone());
         self.current_play = Some(play);
         report_task
     }
 
+    /// Put the track of the listen in progress into the history, once that
+    /// listen counts and if it is not there yet.
+    ///
+    /// What counts is what is reported to TIDAL
+    /// ([`InProgressPlay::meets_threshold`](crate::tidal::play_reporter::InProgressPlay::meets_threshold)):
+    /// a track skipped too soon is no more in the history than it is a
+    /// listen there. Called as the position moves, so that a track is in
+    /// the history while it still plays, and once more as the listen ends.
+    pub(crate) fn count_listen_in_history(&mut self) {
+        let Some(play) = self.current_play.as_mut() else {
+            return;
+        };
+        if !play.meets_threshold() {
+            return;
+        }
+        if let (Some(track), Some(started_at_ms)) = (play.uncounted.take(), play.logged_at_ms) {
+            self.play_history.record(&track, started_at_ms);
+        }
+    }
+
     /// Finalize the current in-progress session: write its length to its
     /// play in the database and, if the listen exceeded the threshold (30s
-    /// OR 50%), return the task that hands it to the reporter.
+    /// OR 50%), see that its track is in the history and return the task
+    /// that hands it to the reporter.
     ///
     /// The listen ends now, on the UI thread: its end time is taken here.
     /// Handing it over needs the client, whose lock a request to TIDAL may
@@ -1311,6 +1337,9 @@ impl AppModel {
     /// either way, so callers should `open_play_session` before the next
     /// listen if they want it tracked.
     pub(crate) fn finalize_and_report_play_session(&mut self) -> Task<cosmic::Action<Message>> {
+        // The listen is over: if it counts, and the position's last move
+        // did not say so yet, the track goes into the history now.
+        self.count_listen_in_history();
         let Some(in_progress) = self.current_play.take() else {
             return Task::none();
         };
@@ -1556,7 +1585,7 @@ mod play_report_tests {
     fn listening(heard: f64) -> AppModel {
         let (mut app, startup) = AppModel::init(cosmic::Core::default(), ());
         drop(startup);
-        drop(app.open_play_session(&Track { id: "1".into(), duration: 200, ..Track::default() }));
+        drop(app.open_play_session(&Track { id: "1".into(), duration: 200, ..Track::default() }, None));
         if let Some(play) = app.current_play.as_mut() {
             play.observe_position(heard);
         }
@@ -1583,7 +1612,7 @@ mod play_report_tests {
         let client = app.tidal_client.clone();
         let _request_in_flight = client.lock().await;
 
-        assert!(app.open_play_session(&Track { id: "2".into(), duration: 200, ..Track::default() }).units() > 0);
+        assert!(app.open_play_session(&Track { id: "2".into(), duration: 200, ..Track::default() }, None).units() > 0);
         assert_eq!(app.current_play.as_ref().map(|play| play.track_id.as_str()), Some("2"), "the next listen is open");
 
         if let Some(play) = app.current_play.as_mut() {
@@ -1614,7 +1643,7 @@ mod play_report_tests {
     fn start(app: &mut AppModel, track: &Track, started_at_ms: i64) {
         app.log_play_start_at(track, started_at_ms, -28_800);
         if !track.is_video {
-            drop(app.open_play_session(track));
+            drop(app.open_play_session(track, Some(started_at_ms)));
         }
     }
 
@@ -1654,9 +1683,12 @@ mod play_report_tests {
         app.now_playing_quality = served("HI_RES_LOSSLESS");
         start(&mut app, &track("1"), 1_000);
         hear(&mut app, 10.0);
-        // The queue brings the next one, served in another quality.
+        // The queue brings the next one, served in another quality. The
+        // first was skipped: its ten seconds are kept, and it is not in
+        // the history.
         app.now_playing_quality = served("LOSSLESS");
         start(&mut app, &track("2"), 2_000);
+        assert!(app.play_history.is_empty());
         hear(&mut app, 45.5);
         // The same track again, as on repeat: another play, with its own length.
         start(&mut app, &track("2"), 3_000);
@@ -1691,16 +1723,61 @@ mod play_report_tests {
             .into_iter()
             .map(|entry| (entry.track.id, entry.played_at_ms))
             .collect();
-        assert_eq!(
-            in_memory,
-            [("video".to_string(), 5_000), ("3".to_string(), 4_000), ("2".to_string(), 3_000), ("1".to_string(), 1_000)]
-        );
-        assert_eq!(loaded, in_memory);
+        assert_eq!(in_memory, [("video".to_string(), 5_000), ("3".to_string(), 4_000), ("2".to_string(), 3_000)]);
+        assert_eq!(loaded, in_memory, "the skipped track is in neither");
 
         app.handle_clear_history();
         assert!(app.play_history.is_empty());
         assert!(saved(&db, 0, 0).await.is_empty());
         assert!(db.get_history().await.is_empty());
+    }
+
+    /// The history has what TIDAL is told of: a track is in it once its
+    /// listen counts, while it still plays, and a skip never is. A video,
+    /// which nothing times, is in it as it starts.
+    #[tokio::test]
+    async fn a_track_is_in_the_history_once_its_listen_counts_and_a_skip_never_is() {
+        let (mut app, _db) = logging().await;
+        let history = |app: &AppModel| -> Vec<(String, i64)> {
+            app.play_history.entries().iter().map(|entry| (entry.track.id.clone(), entry.played_at_ms)).collect()
+        };
+
+        start(&mut app, &track("1"), 1_000);
+        hear(&mut app, 29.9);
+        app.count_listen_in_history();
+        assert!(history(&app).is_empty(), "not yet");
+        hear(&mut app, 30.0);
+        app.count_listen_in_history();
+        assert_eq!(history(&app), [("1".to_string(), 1_000)], "as soon as it counts, at the time it started");
+        assert!(app.current_play.is_some(), "and it plays on");
+
+        // The next one is skipped: nothing is added, then or when it ends.
+        start(&mut app, &track("2"), 2_000);
+        hear(&mut app, 12.0);
+        app.count_listen_in_history();
+        start(&mut app, &track("3"), 3_000);
+        assert_eq!(history(&app), [("1".to_string(), 1_000)]);
+
+        // One whose position was last seen under the mark, and that ends
+        // over it, goes in as it ends.
+        hear(&mut app, 100.0);
+        drop(app.handle_stop_playback());
+        assert_eq!(history(&app), [("3".to_string(), 3_000), ("1".to_string(), 1_000)]);
+
+        // The first again, skipped this time, stays where its play put it.
+        start(&mut app, &track("1"), 4_000);
+        hear(&mut app, 3.0);
+        drop(app.handle_stop_playback());
+        assert_eq!(history(&app), [("3".to_string(), 3_000), ("1".to_string(), 1_000)]);
+
+        start(&mut app, &Track { is_video: true, ..track("video") }, 5_000);
+        assert_eq!(history(&app).first(), Some(&("video".to_string(), 5_000)));
+
+        // A listen that is no play in the database is TIDAL's business only.
+        drop(app.open_play_session(&track("unlogged"), None));
+        hear(&mut app, 100.0);
+        drop(app.handle_stop_playback());
+        assert_eq!(history(&app).len(), 3);
     }
 
     /// A picked track that never starts, because the user moved on before

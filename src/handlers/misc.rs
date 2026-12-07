@@ -228,11 +228,13 @@ impl AppModel {
         }
     }
 
-    /// A track or video has started, now: put it at the head of the
-    /// history and write the play.
-    pub(crate) fn log_play_start(&mut self, track: &Track) {
+    /// A track or video has started, now: write the play. Says when it
+    /// started, which with the track is the play's name.
+    pub(crate) fn log_play_start(&mut self, track: &Track) -> i64 {
         let now = chrono::Local::now();
-        self.log_play_start_at(track, now.timestamp_millis(), now.offset().local_minus_utc());
+        let started_at_ms = now.timestamp_millis();
+        self.log_play_start_at(track, started_at_ms, now.offset().local_minus_utc());
+        started_at_ms
     }
 
     /// [`Self::log_play_start`], with the time it is and the time zone's
@@ -243,8 +245,14 @@ impl AppModel {
     /// video has none of), and whether this very track was picked
     /// ([`AppModel::picked_track_id`]). Writing is fire-and-forget, and a
     /// no-op while the database is not open or outside a tokio runtime.
+    ///
+    /// A start is not yet a play: a track goes into the history when its
+    /// listen comes to count ([`AppModel::count_listen_in_history`]), and a
+    /// skip never does. A video has no listen to time it, and goes in here.
     pub(crate) fn log_play_start_at(&mut self, track: &Track, started_at_ms: i64, utc_offset_s: i32) {
-        self.play_history.record(track, started_at_ms);
+        if track.is_video {
+            self.play_history.record(track, started_at_ms);
+        }
         let picked = self.picked_track_id.take().is_some_and(|id| id == track.id);
         let play = crate::cache::plays::PlayStart {
             started_at_ms,

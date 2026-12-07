@@ -14,14 +14,14 @@
 //! - A **play** is a start that was not seen to be a skip
 //!   ([`listen_counts`](crate::tidal::play_reporter::listen_counts), the
 //!   rule by which a listen is reported to TIDAL). A play whose end was
-//!   not seen, such as a video's, counts. Tracks, artists, albums, the
-//!   hours of the day, the most played and the dives count plays.
+//!   not seen, such as a video's, counts. The history is of plays, and so
+//!   is everything here but the time.
 //! - The **time listened** is of every start whose length is known, skips
 //!   included, and so leaves videos out.
 //! - Hours and days are those of the time zone each play was heard in.
-//! - A **forgotten favourite** ([`forgotten_favorites`]) is one not
-//!   started *in this player* for a while, skipped or not. What was played
-//!   in TIDAL's own apps is not known here.
+//! - A **forgotten favourite** ([`forgotten_favorites`]) is one not played
+//!   *in this player* for a while. What was played in TIDAL's own apps is
+//!   not known here.
 //! - All of it begins with the database: one that was started afresh
 //!   ([`crate::cache`]) has no plays from before.
 
@@ -45,7 +45,7 @@ pub const MOST_PLAYED_LIMIT: u32 = 10;
 /// played once each ranks nothing.
 pub const MOST_PLAYED_MIN: u32 = 2;
 
-/// Days without being started here after which a favourite counts as
+/// Days without being played here after which a favourite counts as
 /// forgotten.
 pub const FORGOTTEN_AFTER_DAYS: i64 = 30;
 
@@ -83,7 +83,7 @@ pub struct ListeningStats {
     pub albums: u64,
     /// The time listened, in milliseconds.
     pub listened_ms: u64,
-    /// The day of the first start. `None` when nothing was ever started.
+    /// The day of the first play. `None` when nothing was ever played.
     pub since: Option<NaiveDate>,
     /// Plays in each hour of the day, midnight first.
     pub by_hour: [u32; 24],
@@ -124,28 +124,29 @@ pub fn date_of_day(day: i64) -> Option<NaiveDate> {
     NaiveDate::from_num_days_from_ce_opt(i32::try_from(day.checked_add(EPOCH_DAYS_FROM_CE)?).ok()?)
 }
 
-/// The favourite tracks not started here for [`FORGOTTEN_AFTER_DAYS`], as of
-/// `now_ms`: those never started here first, the longest hearted leading,
+/// The favourite tracks not played here for [`FORGOTTEN_AFTER_DAYS`], as of
+/// `now_ms`: those never played here first, the longest hearted leading,
 /// then the rest, the longest unheard leading.
 ///
-/// `history` says when each track last started, which is all that is asked:
-/// a favourite that was skipped last week was met, and is not forgotten.
+/// `history` says when each track was last played, which is all that is
+/// asked. A skip is not in it, so a favourite that was only skipped since
+/// is as forgotten as it was.
 pub fn forgotten_favorites(history: &[HistoryEntry], favorites: &[Track], now_ms: i64) -> Arc<[Track]> {
     let cutoff = now_ms - FORGOTTEN_AFTER_DAYS * 86_400_000;
-    let last_started: std::collections::HashMap<&str, i64> =
+    let last_played: std::collections::HashMap<&str, i64> =
         history.iter().map(|entry| (entry.track.id.as_str(), entry.played_at_ms)).collect();
 
-    // Never started sorts before any time, and a favourite of no known
+    // Never played sorts before any time, and a favourite of no known
     // date after those that have one.
     let mut forgotten: Vec<(Option<i64>, &Track)> = favorites
         .iter()
-        .filter_map(|track| match last_started.get(track.id.as_str()) {
+        .filter_map(|track| match last_played.get(track.id.as_str()) {
             None => Some((None, track)),
-            Some(started) if *started < cutoff => Some((Some(*started), track)),
+            Some(played) if *played < cutoff => Some((Some(*played), track)),
             Some(_) => None,
         })
         .collect();
-    forgotten.sort_by_key(|(started, track)| (*started, track.added_at.is_none(), track.added_at));
+    forgotten.sort_by_key(|(played, track)| (*played, track.added_at.is_none(), track.added_at));
     forgotten.into_iter().map(|(_, track)| track.clone()).collect()
 }
 
@@ -160,7 +161,7 @@ mod tests {
         Track { id: id.into(), added_at, ..Default::default() }
     }
 
-    fn started(id: &str, played_at_ms: i64) -> HistoryEntry {
+    fn played(id: &str, played_at_ms: i64) -> HistoryEntry {
         HistoryEntry { track: track(id, None), played_at_ms }
     }
 
@@ -169,7 +170,7 @@ mod tests {
     }
 
     #[test]
-    fn forgotten_favourites_are_the_never_started_then_the_longest_unheard() {
+    fn forgotten_favourites_are_the_never_played_then_the_longest_unheard() {
         let now = 1_000 * DAY_MS;
         let favorites = [
             track("recent", Some(1)),
@@ -180,11 +181,11 @@ mod tests {
             track("never-old", Some(100)),
         ];
         let history = [
-            started("recent", now - DAY_MS),
+            played("recent", now - DAY_MS),
             // A millisecond more than thirty days ago, and exactly thirty.
-            started("last-month", now - FORGOTTEN_AFTER_DAYS * DAY_MS - 1),
-            started("not-a-favourite", now - FORGOTTEN_AFTER_DAYS * DAY_MS),
-            started("long-ago", now - 200 * DAY_MS),
+            played("last-month", now - FORGOTTEN_AFTER_DAYS * DAY_MS - 1),
+            played("not-a-favourite", now - FORGOTTEN_AFTER_DAYS * DAY_MS),
+            played("long-ago", now - 200 * DAY_MS),
         ];
         let forgotten = forgotten_favorites(&history, &favorites, now);
         assert_eq!(ids(&forgotten), ["never-old", "never-new", "never-undated", "long-ago", "last-month"]);

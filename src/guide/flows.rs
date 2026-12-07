@@ -176,7 +176,7 @@
 //!     T-->>H: PlaybackUrlReceived: a manifest, its gain, what tier it is
 //!     H->>G: start_gst_audio: new_audio(URI, analyzer, gain)
 //!     G-->>H: playing
-//!     H->>H: now playing, history, a play session
+//!     H->>H: now playing, the start written, a play session
 //!     H->>B: update_mpris_state
 //!     H->>T: PreloadNextTrack: get_track_playback_url(next)
 //!     T-->>H: PreloadUrlReceived
@@ -198,10 +198,11 @@
 //!    wanted, and [`AppModel::start_gst_audio`] starts a
 //!    [`MediaPlayer`]. What TIDAL said it served becomes the badge by the
 //!    visualizer ([`AppModel::now_playing_quality`]).
-//! 5. With the track playing: it is put at the head of the play history,
-//!    the play is written to the database, a listen is opened for
-//!    reporting, MPRIS is told, the cover is asked for if it is not loaded,
-//!    and a check starts for whether the track has lyrics.
+//! 5. With the track playing: its start is written to the database, a
+//!    listen is opened for reporting, MPRIS is told, the cover is asked for
+//!    if it is not loaded, and a check starts for whether the track has
+//!    lyrics. It goes into the play history once it has played long enough
+//!    to count.
 //! 6. [`AppModel::handle_preload_next_track`] resolves the track after it,
 //!    for the transition to be gapless.
 //!
@@ -275,8 +276,8 @@
 //!   pipeline counts stream starts ([`MediaPlayer::transitions`]), and when
 //!   the count is ahead of [`AppModel::gst_transitions_seen`],
 //!   [`AppModel::handle_gapless_advance`] moves the queue index, the
-//!   now-playing bar, the history and the listen on, and stages the track
-//!   after. More in [`playback`](crate::guide::playback#gapless).
+//!   now-playing bar and the listen on, writes the start, and stages the
+//!   track after. More in [`playback`](crate::guide::playback#gapless).
 //! - **Not gapless.** If nothing was staged (the preload failed or came too
 //!   late, or the next entry is a video), the stream ends, the tick sees it,
 //!   and the next track starts as any track does, with a new pipeline.
@@ -301,8 +302,8 @@
 //!
 //! Both call [`AppModel::remint_current_stream`]: resolve the same track
 //! again and start the new pipeline at the old position
-//! ([`MediaPlayer::new_audio_at`]). It is the same play: no second history
-//! entry, no second listen. A stream that fails again within
+//! ([`MediaPlayer::new_audio_at`]). It is the same play: no second start
+//! written, no second listen. A stream that fails again within
 //! [`STREAM_REMINT_COOLDOWN`](crate::handlers::playback::STREAM_REMINT_COOLDOWN)
 //! is broken for some other reason and is treated as ended, so a broken
 //! track cannot loop.
@@ -533,27 +534,34 @@
 //! - Why the source matters, and what TIDAL does with it, is in
 //!   [`tidal`](crate::guide::tidal#what-is-reported-back).
 //!
-//! The plays are separate and local ([`AppModel::log_play_start`]): every
-//! track or video that starts is one, at once, however briefly it plays.
-//! A music video is a play but opens no listen: only tracks are reported.
+//! What is kept here is separate and local ([`AppModel::log_play_start`]):
+//! every track or video that starts is written to the database, at once,
+//! however briefly it plays. A music video opens no listen: only tracks
+//! are reported.
 //!
-//! A play is written at two moments. Its start is written with what is
-//! known then: the time and the time zone, the source of the queue if that
+//! A start is written at two moments. First with what is known as it
+//! starts: the time and the time zone, the source of the queue if that
 //! is a container (the same source the listen is reported with, kept under
 //! names of the database's own,
 //! [`PlaybackSourceKind::log_name`](crate::tidal::models::PlaybackSourceKind::log_name)),
 //! the quality TIDAL served, and whether the listener chose this very
-//! track or the queue brought it ([`AppModel::picked_track_id`]). The end
-//! of a listen, counted or not, writes how long it lasted to that play
-//! ([`AppModel::finish_logged_play`]). A play with no listen to end it
+//! track or the queue brought it ([`AppModel::picked_track_id`]). Then the
+//! end of the listen, counted or not, writes how long it lasted
+//! ([`AppModel::finish_logged_play`]). A start with no listen to end it
 //! keeps no length: a video, or a track that was playing when the player
 //! quit.
 //!
-//! The history the view shows is those plays' tracks, each once, the
-//! latest first. The model keeps that list in step as tracks start
-//! ([`PlayHistory::record`](crate::tidal::play_history::PlayHistory::record)),
-//! and reads it from the database when that opens
-//! ([`Db::get_history`](crate::cache::Db::get_history)).
+//! The history is of plays, and a start is one by the rule that decides
+//! what TIDAL is told: thirty seconds or half the track
+//! ([`InProgressPlay::meets_threshold`](crate::tidal::play_reporter::InProgressPlay::meets_threshold)).
+//! So a track is put in the history when its listen comes to that mark,
+//! while it still plays, or as the listen ends
+//! ([`AppModel::count_listen_in_history`]); one skipped before it is not
+//! put there, though its start stays in the database. A video, which
+//! nothing times, goes in as it starts. The model keeps the list
+//! ([`PlayHistory::record`](crate::tidal::play_history::PlayHistory::record))
+//! and reads it from the database when that opens, by the same rule said
+//! in SQL ([`Db::get_history`](crate::cache::Db::get_history)).
 //!
 //! # A media key
 //!

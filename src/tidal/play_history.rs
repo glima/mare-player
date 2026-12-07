@@ -3,15 +3,23 @@
 //! Local play history for Maré Player.
 //!
 //! TIDAL's API does not expose a per-track "recently played" endpoint, so we
-//! maintain one locally. Every track or video that starts is a play, kept in
-//! the cache database ([`crate::cache::plays`]); the history is the tracks
-//! of those plays, each once, the latest played first.
+//! maintain one locally. Every track or video that starts is kept in the
+//! cache database ([`crate::cache::plays`]); the history is the tracks of
+//! those starts that were plays and not skips, each once, the latest
+//! played first.
+//!
+//! A skip is what is not reported to TIDAL as a listen either
+//! ([`listen_counts`](crate::tidal::play_reporter::listen_counts)): under
+//! thirty seconds and under half the track. So a track goes into the
+//! history when its listen comes to count, not when it starts, and one
+//! that is skipped is not in it. A video has no listen to time it, and
+//! goes in as it starts.
 //!
 //! [`PlayHistory`] is that list in memory, for the history view and the
 //! main menu's count: read from the database when it opens, and kept in
-//! step as tracks start, so the view never waits for a query. It holds
-//! nothing the database does not. Duplicates are collapsed: a track played
-//! again moves to the front rather than appearing twice.
+//! step as tracks are played, so the view never waits for a query. It
+//! holds nothing the database does not. Duplicates are collapsed: a track
+//! played again moves to the front rather than appearing twice.
 //!
 //! The history is unbounded — every track ever played is retained.
 
@@ -45,17 +53,21 @@ impl PlayHistory {
         self.entries = entries;
     }
 
-    /// Record a track as played at `played_at_ms`.
+    /// Record a track as played, in a play that started at `played_at_ms`.
     ///
-    /// The track is prepended to the list.  If the same track ID already
-    /// exists anywhere in the list it is removed first (dedup / move-to-front).
+    /// If the same track ID already exists anywhere in the list it is
+    /// removed first (dedup / move-to-front). The track goes where its play
+    /// belongs by its time, which is the front, but for a play that came to
+    /// count after a later one had (a track left for a video and finished
+    /// with after it).
     ///
     /// **Does not** persist: the play is written by
     /// [`Db::put_play_start`](crate::cache::Db::put_play_start).
     pub fn record(&mut self, track: &Track, played_at_ms: i64) {
         // Remove any previous occurrence of this track.
         self.entries.retain(|e| e.track.id != track.id);
-        self.entries.insert(0, HistoryEntry { track: track.clone(), played_at_ms });
+        let at = self.entries.iter().position(|e| e.played_at_ms <= played_at_ms).unwrap_or(self.entries.len());
+        self.entries.insert(at, HistoryEntry { track: track.clone(), played_at_ms });
     }
 
     /// The full ordered list of history entries (most-recent first).
@@ -141,6 +153,19 @@ mod tests {
         assert_eq!(ids(&h), ["1", "3", "2"]);
         let front = h.entries().first();
         assert_eq!(front.map(|e| (e.track.title.as_str(), e.played_at_ms)), Some(("First, remastered", 400)));
+    }
+
+    #[test]
+    fn a_play_that_counts_late_goes_where_its_time_puts_it() {
+        let mut h = PlayHistory::new();
+        h.record(&make_track("first", "A"), 100);
+        h.record(&make_track("video", "V"), 300);
+        // Started before the video, and counted after it.
+        h.record(&make_track("track", "T"), 200);
+        assert_eq!(ids(&h), ["video", "track", "first"]);
+        // Older than all of them.
+        h.record(&make_track("oldest", "O"), 50);
+        assert_eq!(ids(&h), ["video", "track", "first", "oldest"]);
     }
 
     #[test]

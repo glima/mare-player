@@ -51,11 +51,14 @@ pub struct InProgressPlay {
     pub last_position_s: f64,
     /// Total track duration in seconds (for the 50%-listened threshold).
     pub duration_s: f64,
-    /// When this listen's play started, as the history has it
-    /// ([`PlayHistory::record`](crate::tidal::play_history::PlayHistory::record)):
-    /// with the track, the name of the play its length is written to when
-    /// it ends. `None` for a listen that is no play in the history.
+    /// When this listen's play started, as the database has it: with the
+    /// track, the name of the play its length is written to when it ends.
+    /// `None` for a listen whose play was not written.
     pub logged_at_ms: Option<i64>,
+    /// The track, until the listen counts: then it is put in the history
+    /// and this is `None`. A listen that never counts takes it along, so
+    /// a skip leaves no trace there.
+    pub uncounted: Option<crate::tidal::models::Track>,
 }
 
 /// Whether a listen of `listened_s` seconds to a track `duration_s` long
@@ -87,6 +90,7 @@ impl InProgressPlay {
             last_position_s: start_position_s,
             duration_s,
             logged_at_ms: None,
+            uncounted: None,
         }
     }
 
