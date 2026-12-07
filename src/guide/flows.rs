@@ -521,7 +521,8 @@
 //! - [`AppModel::open_play_session`] closes the listen before it, then opens
 //!   one for the new track: what tier was asked for, and the source, which
 //!   is the album, playlist or mix the queue came from, or the track itself
-//!   when it came from nowhere TIDAL knows (the favourites, the history).
+//!   when it came from nowhere TIDAL knows (the favourites, the history,
+//!   the stats).
 //! - [`AppModel::finalize_and_report_play_session`] ends the listen there
 //!   and then, decides whether it counts
 //!   ([`InProgressPlay::meets_threshold`](crate::tidal::play_reporter::InProgressPlay::meets_threshold)),

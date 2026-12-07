@@ -50,7 +50,7 @@ pub use constants::{
 
 pub use fixed_height_list::FixedHeightList;
 
-pub use icons::{CREDITS_SVG, LYRICS_SVG, POPIN_SVG, POPOUT_SVG, RADIO_SVG, favorite_icon_handle};
+pub use icons::{CREDITS_SVG, LYRICS_SVG, POPIN_SVG, POPOUT_SVG, RADIO_SVG, STATS_SVG, favorite_icon_handle};
 
 pub use list_helpers::{
     LIST_SCROLL_ID, TrackRowOptions, app_icon_element, back_button, branded_text, branded_title, chip, fading_header_title,

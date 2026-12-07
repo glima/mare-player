@@ -145,6 +145,7 @@ impl AppModel {
             ViewState::Explore => self.view_explore(),
             ViewState::History => self.view_history(),
             ViewState::Profiles => self.view_profiles(),
+            ViewState::Stats => self.view_stats(),
             ViewState::Settings => self.view_settings(),
             ViewState::SharePrompt(track_id, track_title, album_id, album_title, is_video) => {
                 self.view_share_prompt(track_id.clone(), track_title.clone(), album_id.clone(), album_title.clone(), *is_video)

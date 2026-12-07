@@ -2,17 +2,17 @@
 
 //! Main collection view for Maré Player.
 //!
-//! This module renders the main view showing the user's collection categories:
-//! Playlists, Albums, and Favorite Tracks.
+//! This module renders the main view: a row for each of the user's
+//! collections and for the other top-level views, in alphabetical order.
 
 use crate::fl;
 use cosmic::Element;
 use cosmic::iced::{Alignment, Length};
-use cosmic::widget::{self, button, icon, text};
+use cosmic::widget::{self, button, text};
 
 use crate::messages::Message;
 use crate::state::AppModel;
-use crate::views::components::branded_text;
+use crate::views::components::{RADIO_SVG, STATS_SVG, branded_text};
 
 impl AppModel {
     /// Render the main collection view with category navigation.
@@ -63,20 +63,10 @@ impl AppModel {
 
         let mixes_count = if self.user_mixes.is_empty() { String::new() } else { format!(" ({})", self.user_mixes.len()) };
 
-        let mixes_btn = {
-            use crate::views::components::RADIO_SVG;
-            let mut radio_icon = icon::from_svg_bytes(RADIO_SVG);
-            radio_icon.symbolic = true;
-            let row = widget::Row::new()
-                .push(widget::icon(radio_icon).size(24))
-                .push(text(format!("{}{}", fl!("mixes-and-radio"), mixes_count)).size(14))
-                .push(widget::space::horizontal())
-                .push(widget::icon::from_name("go-next-symbolic").size(16))
-                .spacing(12)
-                .align_y(Alignment::Center)
-                .width(Length::Fill);
-            crate::views::components::list_item(row, Message::ShowMixes, 10)
-        };
+        let mixes_btn =
+            AppModel::menu_row_with_svg(RADIO_SVG, format!("{}{}", fl!("mixes-and-radio"), mixes_count), Message::ShowMixes);
+
+        let stats_btn = AppModel::menu_row_with_svg(STATS_SVG, fl!("stats"), Message::ShowStats);
 
         let playlists_btn = AppModel::menu_row(
             "folder-music-symbolic",
@@ -129,6 +119,7 @@ impl AppModel {
             .push(history_btn)
             .push(mixes_btn)
             .push(playlists_btn)
+            .push(stats_btn)
             .push(tracks_btn)
             .spacing(4);
 

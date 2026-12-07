@@ -51,6 +51,22 @@ impl AppModel {
         self.set_track_list(tracks);
     }
 
+    /// Count the stats view's numbers again, from the play history and the
+    /// favourite tracks as they are now, in the machine's time zone.
+    ///
+    /// Called when the view is opened or come back to, and when either of
+    /// its two sources arrives while it is on show. Not on every track
+    /// played: the list of forgotten favourites is played from, and a row
+    /// should not leave it under the pointer.
+    pub(crate) fn rebuild_stats(&mut self) {
+        self.listening_stats = crate::tidal::play_stats::ListeningStats::compute(
+            self.play_history.entries(),
+            &self.user_favorite_tracks,
+            chrono::Utc::now(),
+            &chrono::Local,
+        );
+    }
+
     /// Rebuild the virtual track list for the favorite tracks view, in the
     /// chosen order, applying the current filter if active.
     pub(crate) fn rebuild_favorites_track_list(&mut self) {
@@ -285,6 +301,14 @@ impl AppModel {
             self.rebuild_mixes_content();
             Task::none()
         }
+    }
+
+    /// Handle show listening stats view. Nothing is asked of TIDAL: the
+    /// history is on this machine and the favourites are loaded at sign-in.
+    pub fn handle_show_stats(&mut self) {
+        self.clear_nav();
+        self.view_state = ViewState::Stats;
+        self.rebuild_stats();
     }
 
     /// Handle show play history view
@@ -710,6 +734,7 @@ impl AppModel {
                 self.rebuild_artist_rows();
             }
             ViewState::History => self.rebuild_history_track_list(),
+            ViewState::Stats => self.rebuild_stats(),
             ViewState::FavoriteTracks => self.rebuild_favorites_track_list(),
             ViewState::Albums => self.rebuild_albums_content(),
             ViewState::Mixes => self.rebuild_mixes_content(),
@@ -725,7 +750,8 @@ impl AppModel {
 
 #[cfg(test)]
 mod tests {
-    use crate::state::{AppModel, ViewState};
+    use crate::messages::Message;
+    use crate::state::{AppModel, NavEntry, ViewState};
     use crate::tidal::models::{Album, Track};
     use cosmic::Application;
 
@@ -764,6 +790,53 @@ mod tests {
         let (app, startup) = AppModel::init(cosmic::Core::default(), ());
         drop(startup);
         assert!(app.list_reports_scroll());
+    }
+
+    /// The stats are counted when their view is opened, when either of the
+    /// two things they are counted from arrives while it is on show, and on
+    /// the way back to it; a track played while it is on show waits.
+    #[tokio::test]
+    async fn the_stats_are_counted_on_opening_on_arrival_and_on_the_way_back() {
+        use crate::tidal::play_history::HistoryEntry;
+        let (mut app, startup) = AppModel::init(cosmic::Core::default(), ());
+        drop(startup);
+        let track = |id: &str| Track { id: id.into(), artist_id: Some("can".into()), ..Default::default() };
+        let favourites = || vec![track("never-played")];
+        app.play_history.clear();
+        app.user_favorite_tracks.clear();
+
+        // Elsewhere, nothing is counted.
+        app.view_state = ViewState::Main;
+        app.play_history.record(&track("a"));
+        drop(app.handle_favorite_tracks_loaded(Ok(favourites())));
+        assert!(app.listening_stats.is_empty());
+
+        app.nav_stack.push(NavEntry { view: ViewState::Albums, list_offset: 0.0 });
+        app.handle_show_stats();
+        assert_eq!(app.view_state, ViewState::Stats);
+        assert!(app.nav_stack.is_empty(), "a root view");
+        assert_eq!((app.listening_stats.tracks, app.listening_stats.forgotten.len()), (1, 1));
+
+        // The favourites arrive while it is on show, as does the history.
+        app.user_favorite_tracks.clear();
+        app.handle_show_stats();
+        assert!(app.listening_stats.forgotten.is_empty());
+        drop(app.handle_favorite_tracks_loaded(Ok(favourites())));
+        assert_eq!(app.listening_stats.forgotten.len(), 1);
+        app.play_history.clear();
+        let loaded = ["a", "b", "c"].map(|id| HistoryEntry { track: track(id), played_at: "2026-12-01T10:00:00Z".into() });
+        drop(app.update(Message::PlayHistoryLoaded(loaded.into())));
+        assert_eq!(app.listening_stats.tracks, 3);
+
+        // A track played while the view is on show does not move its rows...
+        app.play_history.record(&track("never-played"));
+        assert_eq!((app.listening_stats.tracks, app.listening_stats.forgotten.len()), (3, 1));
+        // ...until the view is come back to, from an artist's page say.
+        app.push_nav();
+        app.view_state = ViewState::ArtistDetail;
+        drop(app.handle_navigate_back());
+        assert_eq!(app.view_state, ViewState::Stats);
+        assert_eq!((app.listening_stats.tracks, app.listening_stats.forgotten.len()), (4, 0));
     }
 
     #[tokio::test]

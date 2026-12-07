@@ -216,3 +216,12 @@ credits-field-bpm = BPM
 tooltip-show-lyrics = बोल दिखाएं
 tooltip-show-credits = क्रेडिट दिखाएं
 tooltip-back = वापस (होम पर जाने के लिए दायाँ क्लिक करें)
+
+# Listening stats (counted from the local play history)
+stats = आँकड़े
+stats-since = {$date} से यहाँ चलाया गया
+stats-hours = संगीत के घंटे
+stats-clock = आप कब सुनते हैं
+stats-top-artists = सबसे ज़्यादा खोजे गए कलाकार
+stats-dives = सबसे गहरे गोते
+stats-forgotten = भूले हुए पसंदीदा

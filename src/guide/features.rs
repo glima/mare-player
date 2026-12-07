@@ -13,7 +13,7 @@
 //! - **The library:** [Collection lists](#collection-lists) ·
 //!   [An album](#an-album) · [An artist](#an-artist) ·
 //!   [Playlists](#playlists) · [Favourite tracks](#favourite-tracks) ·
-//!   [History](#history)
+//!   [History](#history) · [Stats](#stats)
 //! - **Finding music:** [Searching](#searching) · [Explore](#explore) ·
 //!   [The feed](#the-feed) · [Mixes and radio](#mixes-and-radio) ·
 //!   [A track's page](#a-tracks-page) · [Credits](#credits)
@@ -74,9 +74,9 @@
 //!
 //! # The main menu
 //!
-//! Eight rows in alphabetical order, most with how many they hold once that
+//! Nine rows in alphabetical order, most with how many they hold once that
 //! is known: Albums, Artists, Explore, Feed, History, Mixes & Radio,
-//! Playlists, Tracks. Above them, search and settings.
+//! Playlists, Stats, Tracks. Above them, search and settings.
 //!
 //! *Code:* [`AppModel::view_main`].
 //!
@@ -166,6 +166,35 @@
 //!
 //! *Code:* [`AppModel::view_history`],
 //! [`crate::tidal::play_history`].
+//!
+//! # Stats
+//!
+//! What the history adds up to, counted on this machine each time the
+//! view is opened. A streaming service counts such things on its servers;
+//! here nothing is sent anywhere to do it.
+//!
+//! - **The totals:** how many tracks, artists and albums were played here,
+//!   how many hours of music those tracks are, and since which day.
+//! - **When you listen:** a bar for each hour of the day, the busiest one
+//!   standing out. Pointing at a bar says its hour and its count.
+//! - **Most explored artists:** those with the most different tracks heard.
+//! - **Deepest dives:** the days most given to one artist, with how many of
+//!   their tracks.
+//! - **Forgotten favourites:** the hearted tracks not played here for a
+//!   month ([`FORGOTTEN_AFTER_DAYS`](crate::tidal::play_stats::FORGOTTEN_AFTER_DAYS)),
+//!   those never played here first. The first of them are listed
+//!   ([`FORGOTTEN_ROWS`](crate::views::stats::FORGOTTEN_ROWS)) and the
+//!   heading says how many there are; a row plays from there on, and the
+//!   shuffle button shuffles them all.
+//!
+//! An artist's row opens their page. The history keeps each track once, at
+//! the time it was last played, so these count tracks and not plays: there
+//! is no "most played", and what was played in TIDAL's own apps is not
+//! known here. What each number can and cannot mean is in
+//! [`crate::tidal::play_stats`].
+//!
+//! *Code:* [`AppModel::view_stats`], [`AppModel::rebuild_stats`],
+//! [`ListeningStats::compute`](crate::tidal::play_stats::ListeningStats::compute).
 //!
 //! # Searching
 //!

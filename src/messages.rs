@@ -81,6 +81,8 @@ pub enum Message {
     ShowSettings,
     /// Show the play history view
     ShowHistory,
+    /// Show the listening stats view
+    ShowStats,
     /// Toggle the history search/filter bar visibility
     ToggleHistoryFilter,
     /// History filter query text changed (local client-side filter)

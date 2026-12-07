@@ -219,3 +219,12 @@ share-album = Share Album: {$title}
 context-favorites = Favorites
 context-history = History
 context-search = Search
+
+# Listening stats (counted from the local play history)
+stats = Stats
+stats-since = Played here since {$date}
+stats-hours = Hours of music
+stats-clock = When you listen
+stats-top-artists = Most explored artists
+stats-dives = Deepest dives
+stats-forgotten = Forgotten favorites

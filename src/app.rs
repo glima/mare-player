@@ -108,6 +108,7 @@ impl cosmic::Application for AppModel {
             tidal_client: Arc::new(Mutex::new(client)),
             user_profile: None,
             play_history,
+            listening_stats: Default::default(),
             track_list_arc: Arc::from([]),
             history_filter_visible: false,
             history_filter_query: String::new(),
@@ -672,6 +673,10 @@ impl cosmic::Application for AppModel {
             Message::ShowSearch => self.handle_show_search(),
             Message::ShowSettings => self.handle_show_settings(),
             Message::ShowHistory => self.handle_show_history(),
+            Message::ShowStats => {
+                self.handle_show_stats();
+                Task::none()
+            }
             Message::ToggleHistoryFilter => {
                 self.history_filter_visible = !self.history_filter_visible;
                 if self.history_filter_visible {
@@ -1032,8 +1037,10 @@ impl cosmic::Application for AppModel {
                 // happened during the brief window before the DB opened.
                 if self.play_history.is_empty() && !entries.is_empty() {
                     self.play_history.set_entries(entries);
-                    if self.view_state == crate::state::ViewState::History {
-                        self.rebuild_history_track_list();
+                    match self.view_state {
+                        crate::state::ViewState::History => self.rebuild_history_track_list(),
+                        crate::state::ViewState::Stats => self.rebuild_stats(),
+                        _ => {}
                     }
                 }
                 Task::none()

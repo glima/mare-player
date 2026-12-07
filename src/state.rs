@@ -29,6 +29,7 @@ use crate::tidal::models::{
 use crate::tidal::mpris::{MprisCommand, MprisHandle};
 use crate::tidal::play_history::PlayHistory;
 use crate::tidal::play_reporter::InProgressPlay;
+use crate::tidal::play_stats::ListeningStats;
 use crate::tidal::player::{NowPlaying, PlaybackState};
 use crate::views::visualizer::VisualizerState;
 use cosmic::widget::image::Handle;
@@ -582,6 +583,10 @@ pub struct AppModel {
     pub(crate) show_volume_popup: bool,
     /// Local play history (most-recently-played tracks, persisted to disk)
     pub(crate) play_history: PlayHistory,
+    /// What the stats view shows, counted from the play history and the
+    /// favourite tracks each time that view is opened or come back to
+    /// ([`AppModel::rebuild_stats`]).
+    pub(crate) listening_stats: ListeningStats,
     /// The tracks of the active track-list view, rendered by
     /// [`AppModel::track_list`] (only the rows in view are built) and shared
     /// with `PlayTrackList`/`ShufflePlay` messages.
@@ -692,6 +697,8 @@ pub enum ViewState {
     History,
     /// Followed artists (Profiles) view
     Profiles,
+    /// Listening stats view (counted locally from the play history)
+    Stats,
     /// Settings view
     Settings,
     /// Share prompt dialog (track_id, track_title, album_id, album_title, is_video)

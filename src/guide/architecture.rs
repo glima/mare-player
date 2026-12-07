@@ -152,7 +152,7 @@
 //!         app["app, state, messages"]
 //!     end
 //!     subgraph domain["Knows nothing of the UI"]
-//!         tidal["tidal: client, models, auth, MPRIS, history, play reports"]
+//!         tidal["tidal: client, models, auth, MPRIS, history, stats, play reports"]
 //!         playback["playback: the engine, the video window's handle"]
 //!         images["image_cache"]
 //!         update_check["update_check"]
@@ -283,6 +283,7 @@
 //!         History
 //!         Mixes
 //!         Playlists
+//!         Stats
 //!         FavoriteTracks
 //!         Search
 //!         Settings
@@ -535,7 +536,7 @@
 //! | [`crate::messages`] | [`Message`]: everything that can happen |
 //! | [`crate::handlers`] | What happens on each message: [`auth`](crate::handlers::auth), [`navigation`](crate::handlers::navigation), [`playback`](crate::handlers::playback), [`data`](crate::handlers::data), [`misc`](crate::handlers::misc), and the view cache's helpers ([`view_cache`](crate::handlers::view_cache)) |
 //! | [`crate::views`] | What each view looks like, the shared [`components`](crate::views::components), and the [`visualizer`](crate::views::visualizer) |
-//! | [`crate::tidal`] | Everything that speaks TIDAL, and what goes with a player: [`client`](crate::tidal::client), [`models`](crate::tidal::models), [`auth`](crate::tidal::auth), [`client_identity`](crate::tidal::client_identity), [`login_uri`](crate::tidal::login_uri), [`mpris`](crate::tidal::mpris), [`play_history`](crate::tidal::play_history), [`play_reporter`](crate::tidal::play_reporter), [`player`](crate::tidal::player) |
+//! | [`crate::tidal`] | Everything that speaks TIDAL, and what goes with a player: [`client`](crate::tidal::client), [`models`](crate::tidal::models), [`auth`](crate::tidal::auth), [`client_identity`](crate::tidal::client_identity), [`login_uri`](crate::tidal::login_uri), [`mpris`](crate::tidal::mpris), [`play_history`](crate::tidal::play_history), [`play_stats`](crate::tidal::play_stats), [`play_reporter`](crate::tidal::play_reporter), [`player`](crate::tidal::player) |
 //! | [`crate::playback`] | The GStreamer engine ([`MediaPlayer`](crate::playback::MediaPlayer)) and the handle to the video window ([`VideoWindowChild`](crate::playback::VideoWindowChild)) |
 //! | [`crate::audio`] | The spectrum analyzer the visualizer reads |
 //! | [`crate::cache`] | The embedded database |

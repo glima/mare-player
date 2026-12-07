@@ -271,7 +271,7 @@
 //! | A playlist's page | `PLAYLIST`, its uuid | The playlist |
 //! | A mix, or a track's radio | `MIX`, the mix's id (a radio is a mix) | The mix |
 //! | An artist's top tracks | `ARTIST`, the artist's id | The artist |
-//! | The favourites, the history, search, a link | `TRACK`, the track's id | Not shown; the listen still counts for the track |
+//! | The favourites, the history, the stats, search, a link | `TRACK`, the track's id | Not shown; the listen still counts for the track |
 //!
 //! The source is handed along with the queue from the view that started it
 //! ([`PlaybackSource`](crate::tidal::models::PlaybackSource)), and is also

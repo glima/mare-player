@@ -210,3 +210,12 @@ credits-field-bpm = BPM
 tooltip-show-lyrics = Şarkı sözlerini göster
 tooltip-show-credits = Katkıda bulunanları göster
 tooltip-back = Geri (ana ekran için sağ tıklayın)
+
+# Listening stats (counted from the local play history)
+stats = İstatistikler
+stats-since = {$date} tarihinden beri burada çalındı
+stats-hours = Müzik saati
+stats-clock = Ne zaman dinliyorsunuz
+stats-top-artists = En çok keşfedilen sanatçılar
+stats-dives = En derin dalışlar
+stats-forgotten = Unutulan favoriler

@@ -297,8 +297,21 @@ impl AppModel {
     /// Used on the main collection screen for Playlists / Albums / Tracks.
     /// Wraps content via [`list_item`].
     pub fn menu_row<'a>(icon: &'static str, label: String, on_press: Message) -> Element<'a, Message> {
+        Self::menu_row_with(widget::icon::from_name(icon).into(), label, on_press)
+    }
+
+    /// [`menu_row`](Self::menu_row) with one of the player's own icons
+    /// ([`super::icons`]), drawn in the theme's colour as the named ones are.
+    pub fn menu_row_with_svg<'a>(svg: &'static [u8], label: String, on_press: Message) -> Element<'a, Message> {
+        let mut handle = icon::from_svg_bytes(svg);
+        handle.symbolic = true;
+        Self::menu_row_with(handle, label, on_press)
+    }
+
+    /// A menu row with any icon.
+    fn menu_row_with<'a>(icon: icon::Handle, label: String, on_press: Message) -> Element<'a, Message> {
         let row = widget::Row::new()
-            .push(widget::icon::from_name(icon).size(24))
+            .push(widget::icon(icon).size(24))
             .push(text(label).size(14))
             .push(widget::space::horizontal())
             .push(widget::icon::from_name("go-next-symbolic").size(16))

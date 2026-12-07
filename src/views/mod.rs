@@ -16,6 +16,7 @@
 //! - `tracks` - Favorite tracks view
 //! - `profiles` - Followed artists (profiles) view
 //! - `search` - Search view
+//! - `stats` - Listening stats view, counted from the local play history
 //! - `settings` - Settings view
 //! - `auth` - Login and OAuth waiting views
 //! - `share` - Share prompt dialog
@@ -42,6 +43,7 @@ pub mod profiles;
 pub mod search;
 pub mod settings;
 pub mod share;
+pub mod stats;
 pub mod track_detail;
 pub mod track_radio;
 pub mod tracks;

@@ -28,6 +28,20 @@ pub const RADIO_SVG: &[u8] = br##"<svg width="16" height="16" viewBox="0 0 16 16
 </svg>"##;
 
 // =============================================================================
+// Stats Icon
+// =============================================================================
+
+/// Bar chart icon SVG for the main menu's Stats row.
+///
+/// Three upright bars of different heights. Same stroke-based design
+/// language as [`RADIO_SVG`], so it recolours with the theme.
+pub const STATS_SVG: &[u8] = br##"<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect x="2" y="8.5" width="3" height="5.5" rx="0.75" stroke="#232323" stroke-width="1.2" fill="none"/>
+<rect x="6.5" y="2" width="3" height="12" rx="0.75" stroke="#232323" stroke-width="1.2" fill="none"/>
+<rect x="11" y="5.5" width="3" height="8.5" rx="0.75" stroke="#232323" stroke-width="1.2" fill="none"/>
+</svg>"##;
+
+// =============================================================================
 // Lyrics Icon
 // =============================================================================
 
