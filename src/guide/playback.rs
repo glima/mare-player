@@ -164,7 +164,10 @@
 //!
 //! So for up to half a second after a gapless transition, the now-playing
 //! bar names the track that has just ended. The sound is right; the label
-//! follows.
+//! follows, and the quality badge with it: what TIDAL served for the staged
+//! track is kept beside it
+//! ([`AppModel::next_stream_quality`](crate::state::AppModel::next_stream_quality))
+//! and becomes the badge when that track starts.
 //!
 //! Staging happens once per track, when it starts
 //! ([`AppModel::handle_preload_next_track`](crate::state::AppModel::handle_preload_next_track)),

@@ -417,6 +417,10 @@ pub struct AppModel {
     /// the subscription, both of which only advertise capability — see
     /// [`StreamQuality`](crate::tidal::models::StreamQuality).
     pub(crate) now_playing_quality: Option<crate::tidal::models::StreamQuality>,
+    /// What TIDAL served for the track staged for the next gapless
+    /// transition: it becomes [`Self::now_playing_quality`] when that track
+    /// starts. `None` when nothing is staged.
+    pub(crate) next_stream_quality: Option<crate::tidal::models::StreamQuality>,
     /// The track whose credits view is currently open.
     pub(crate) selected_credits_track: Option<Track>,
     /// Credits loaded for `selected_credits_track`.  `None` while loading;

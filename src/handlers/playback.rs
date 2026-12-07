@@ -77,8 +77,10 @@ impl AppModel {
         // Tear down any in-flight video before (re)starting playback.
         self.stop_video();
         // Tear down any in-flight GStreamer audio pipeline (dropping it sets
-        // the pipeline to Null). The next track builds a fresh one.
+        // the pipeline to Null). The next track builds a fresh one. What was
+        // staged to follow goes with the pipeline.
         self.media_player = None;
+        self.next_stream_quality = None;
 
         self.playback_position = 0.0;
         self.video_resume_target = None;
@@ -412,8 +414,10 @@ impl AppModel {
         // the API didn't provide one.
         let replay_gain_db = playback_url.replay_gain_db().unwrap_or(0.0);
 
-        // Badge what TIDAL actually served, not what we asked for.
+        // Badge what TIDAL actually served, not what we asked for. Whatever
+        // was staged to follow the stream before this one went with it.
         self.now_playing_quality = playback_url.stream_quality();
+        self.next_stream_quality = None;
 
         // `as_url()` returns a ready-to-use GStreamer URI: an http(s) URL for
         // direct qualities, or an inline `data:application/dash+xml` URI for
@@ -507,6 +511,9 @@ impl AppModel {
                 cover_url: track.cover_url.clone(),
                 playlist_name: self.now_playing.as_ref().and_then(|np| np.playlist_name.clone()),
             });
+            // The badge follows the stream: what was served for the track
+            // that was staged, which is the one now playing.
+            self.now_playing_quality = self.next_stream_quality.take();
             self.playback_position = 0.0;
             self.playback_state = PlaybackState::Playing;
 
@@ -758,6 +765,7 @@ impl AppModel {
         self.playback_state = PlaybackState::Stopped;
         self.now_playing = None;
         self.now_playing_quality = None;
+        self.next_stream_quality = None;
         self.playback_position = 0.0;
         self.audio_resume_target = None;
         self.video_resume_target = None;
@@ -1216,6 +1224,7 @@ impl AppModel {
                     // Ready-to-use GStreamer URI (http(s) or inline data: DASH).
                     let uri = playback_url.as_url();
                     mp.set_next(uri, rg);
+                    self.next_stream_quality = playback_url.stream_quality();
                     tracing::info!("Gapless: staged next track: {}", track);
                 }
             }
@@ -1490,6 +1499,50 @@ mod resolution_tests {
             assert!(app.audio_resume_target.is_none());
             assert!(app.error_message.is_some());
         }
+    }
+}
+
+#[cfg(test)]
+mod gapless_tests {
+    use super::{AppModel, PlaybackState, Track};
+    use crate::tidal::models::StreamQuality;
+    use cosmic::Application;
+
+    fn served(quality: &str) -> Option<StreamQuality> {
+        Some(StreamQuality { quality: quality.into(), sample_rate: None, bit_depth: None })
+    }
+
+    /// The badge is of the stream that plays. A gapless transition changes
+    /// the stream without a new request, so what was served for the staged
+    /// track is kept with it, and shown when it starts.
+    #[tokio::test]
+    async fn the_quality_badge_follows_a_gapless_transition() {
+        let (mut app, startup) = AppModel::init(cosmic::Core::default(), ());
+        drop(startup);
+        app.playback_queue = ["A", "B", "C"].into_iter().map(|id| Track { id: id.into(), ..Track::default() }).collect();
+        app.playback_queue_index = 0;
+        app.playback_state = PlaybackState::Playing;
+        app.now_playing_quality = served("HI_RES_LOSSLESS");
+        app.next_stream_quality = served("LOSSLESS");
+
+        drop(app.handle_gapless_advance());
+        assert_eq!(app.playback_queue_index, 1);
+        assert_eq!(app.now_playing_quality, served("LOSSLESS"));
+        assert_eq!(app.next_stream_quality, None, "used once");
+
+        // A transition into a track of which nothing is known does not keep
+        // the badge of the one before.
+        drop(app.handle_gapless_advance());
+        assert_eq!(app.playback_queue_index, 2);
+        assert_eq!(app.now_playing_quality, None);
+
+        // What was staged goes with the pipeline it was staged in.
+        app.next_stream_quality = served("LOW");
+        drop(app.play_track_at_index(0));
+        assert_eq!(app.next_stream_quality, None);
+        app.next_stream_quality = served("LOW");
+        drop(app.handle_stop_playback());
+        assert_eq!(app.next_stream_quality, None);
     }
 }
 
