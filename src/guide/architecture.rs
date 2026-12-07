@@ -467,9 +467,11 @@
 //! | `view_cache` | A view's last answer from TIDAL, as JSON, under keys such as `library:playlists`, `album:<id>:tracks`, `search:<query>` | [`VIEW_CACHE_BUDGET_BYTES`](crate::handlers::view_cache::VIEW_CACHE_BUDGET_BYTES) in all, [`MAX_VIEW_ENTRY_BYTES`](crate::handlers::view_cache::MAX_VIEW_ENTRY_BYTES) each; the least recently read goes first |
 //! | `image` | Covers as downloaded, by URL, and the 2×2 playlist covers made from them | The "image cache" setting, 200 MB unless changed; the least recently read goes first |
 //! | `track` | One row per track or video ever played, as it was when last played | None |
-//! | `play` | One row per play: when it started and in which time zone, of which track, how long it lasted once that is known, the album, playlist, mix or artist it was played from, the quality served, and whether the track was picked | None |
+//! | `play` | One row per start, skips included: when it started and in which time zone, of which track, how long it lasted once that is known, the album, playlist, mix or artist it was played from, the quality served, and whether the track was picked | None |
 //!
-//! The history is not a table: it is the tracks by their latest play. A
+//! The history is not a table: it is a query, the tracks by their latest
+//! start that was not a skip
+//! ([`Db::get_history`](crate::cache::Db::get_history)). A
 //! database whose tables are not these is emptied and made anew
 //! ([`decisions`](crate::guide::decisions#the-database-can-be-lost-and-has-no-migrations)).
 //!
