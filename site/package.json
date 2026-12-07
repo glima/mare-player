@@ -1,0 +1,13 @@
+{
+  "name": "mare-site",
+  "private": true,
+  "description": "What the Maré Player website needs that is not written here: three.js, which draws its scene; esbuild, which packs the scene into one file; and glTF Transform, which packs the scene's props.",
+  "license": "GPL-3.0-only",
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/cli": "4.5.1"
+  }
+}

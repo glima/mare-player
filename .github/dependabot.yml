@@ -5,6 +5,14 @@ updates:
     schedule:
       interval: "weekly"
 
+  # What the website is built with (three.js, esbuild, glTF Transform).
+  # Never ships in the player.
+  - package-ecosystem: "npm"
+    directory: "/site"
+    schedule:
+      interval: "monthly"
+    open-pull-requests-limit: 5
+
   # Main crate (crates.io deps). The git deps — libcosmic, cosmic-panel,
   # tidlers — track upstream default branches and are updated by hand via
   # `cargo update`; Dependabot leaves those alone and only bumps registry deps.

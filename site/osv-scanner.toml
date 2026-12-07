@@ -1,0 +1,15 @@
+# Advisories that are known and can't be acted on here, for the scanners
+# that read this file (OSV-Scanner, and through it OpenSSF Scorecard).
+#
+# Both are in what @gltf-transform/cli brings with it: a tool run by hand,
+# on this repository's own files, when a prop of the scene is made (see
+# craft/README.md). Nothing of it is in the site that is published. The
+# release of the tool that is free of them is an older, incompatible one.
+
+[[IgnoredVulns]]
+id = "GHSA-3g3m-2fjr-6pw4"
+reason = "glob 10, through @gltf-transform/cli's command-line parser: a development tool, run on our own files with no timeout to bypass."
+
+[[IgnoredVulns]]
+id = "GHSA-g3hv-75wg-m249"
+reason = "minimatch 9, through the same glob: a development tool, given no patterns but our own."

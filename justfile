@@ -280,15 +280,21 @@ mermaid-check:
 
 # Assemble the project website (site/ plus artwork from resources/) into
 # target/site, exactly as the Pages workflow publishes it: the pages, the
+# scene of the first screen and three.js packed into one file, the
 # documentation `just doc` builds under doc/, and the download table filled
 # from the latest GitHub release when `gh` can reach it (a link to the
-# release page otherwise). `just site-open` shows it.
+# release page otherwise). Needs npm. `just site-open` shows it.
 site out=(cargo-target-dir / 'site'): doc
     #!/usr/bin/env bash
     set -euo pipefail
+    npm ci --prefix site --omit=dev --ignore-scripts --no-audit --no-fund --silent
     rm -rf "{{ out }}"
-    mkdir -p "{{ out }}/assets"
+    mkdir -p "{{ out }}/assets" "{{ out }}/scene"
     cp site/index.html site/style.css "{{ out }}/"
+    cp site/scene/boot.js "{{ out }}/scene/"
+    site/node_modules/.bin/esbuild site/scene/world.js --bundle --format=esm --minify \
+        --target=es2022 --legal-comments=eof --log-level=warning --outfile="{{ out }}/scene/world.js"
+    cp -r site/assets/models site/assets/tex site/assets/still.jpg "{{ out }}/assets/"
     cp resources/icon.svg resources/screenshot_applet.png resources/screenshot_standalone.png "{{ out }}/assets/"
     # The documentation, as rustdoc wrote it. It covers two crates and has
     # no page of its own at the top, so doc/ goes to the player's.
@@ -301,8 +307,23 @@ site out=(cargo-target-dir / 'site'): doc
         | python3 site/downloads.py "{{ out }}/index.html"
     echo "Site assembled in {{ out }}"
 
-# Assemble the website, serve it on this machine and open it in the browser. Ctrl+C stops serving.
-site-open port='8000': site
+# Make the website scene's props again (site/assets/models, site/assets/tex,
+# site/scene/rig.json), all of them or those named: SolidCraft shapes them,
+# TextureCraft surfaces the ones that stand still, glTF Transform packs
+# them. See site/craft/README.md.
+site-props *names:
+    npm ci --prefix site --ignore-scripts --no-audit --no-fund --silent
+    python3 site/craft/build.py {{ names }}
+
+# Take the picture of the scene the website shows where the scene itself
+# is not drawn (site/assets/still.jpg). Needs Playwright with Chromium.
+site-still: site
+    python3 site/craft/still.py "{{ cargo-target-dir / 'site' }}" site/assets/still.jpg
+
+# Assemble the website, serve it on this machine and open it in the
+# browser, with the scene on (`just site-open ''` opens it as a visitor
+# gets it: the scene only where it would run well). Ctrl+C stops serving.
+site-open query='?mode=hifi' port='8000': site
     #!/usr/bin/env python3
     import functools, http.server, subprocess, sys
 
@@ -311,8 +332,8 @@ site-open port='8000': site
         # Bound before the browser is sent there, so it finds it listening.
         server = http.server.ThreadingHTTPServer(("127.0.0.1", {{ port }}), handler)
     except OSError as error:
-        sys.exit(f"could not serve on port {{ port }} ({error.strerror}): try `just site-open 8001`")
-    url = "http://127.0.0.1:{{ port }}/"
+        sys.exit(f"could not serve on port {{ port }} ({error.strerror}): try `just site-open '{{ query }}' 8001`")
+    url = "http://127.0.0.1:{{ port }}/{{ query }}"
     print(f"Serving {url} (Ctrl+C stops)")
     subprocess.run(["xdg-open", url], check=False)
     try:
