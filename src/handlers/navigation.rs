@@ -809,7 +809,7 @@ mod tests {
 
         // Elsewhere, nothing is counted.
         app.view_state = ViewState::Main;
-        app.play_history.record(&track("a"));
+        app.play_history.record(&track("a"), None);
         drop(app.handle_favorite_tracks_loaded(Ok(favourites())));
         assert!(app.listening_stats.is_empty());
 
@@ -831,13 +831,14 @@ mod tests {
             track_id: (*id).into(),
             started_at_ms: n as i64,
             listened_ms: None,
+            source: None,
         });
         drop(app.update(Message::PlayHistoryLoaded(loaded.into(), logged.collect())));
         assert_eq!(app.listening_stats.tracks, 3);
         assert_eq!(app.listening_stats.most_played.len(), 1, "the play log arrives with the history");
 
         // A track played while the view is on show does not move its rows...
-        app.play_history.record(&track("never-played"));
+        app.play_history.record(&track("never-played"), None);
         assert_eq!((app.listening_stats.tracks, app.listening_stats.forgotten.len()), (3, 1));
         // ...until the view is come back to, from an artist's page say.
         app.push_nav();

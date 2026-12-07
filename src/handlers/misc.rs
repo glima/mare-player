@@ -31,9 +31,31 @@ pub(crate) async fn load_play_history(db: &crate::cache::Db) -> Vec<crate::tidal
 /// Load the play log from the cache database's `play_log` table, oldest
 /// first. Run with [`load_play_history`].
 pub(crate) async fn load_play_log(db: &crate::cache::Db) -> Vec<crate::tidal::play_history::Play> {
-    use crate::tidal::play_history::Play;
-    let rows = db.get_play_log().await;
-    rows.into_iter().map(|(started_at_ms, track_id, listened_ms)| Play { track_id, started_at_ms, listened_ms }).collect()
+    db.get_play_log().await.into_iter().map(play_from_log).collect()
+}
+
+/// A play as it is read back from the play log. A source of a kind this
+/// version does not know is read as none.
+fn play_from_log(row: crate::cache::LoggedPlay) -> crate::tidal::play_history::Play {
+    use crate::tidal::models::{PlaybackSource, PlaybackSourceKind};
+    let source = row.source.and_then(|source| {
+        let kind = PlaybackSourceKind::from_log_name(&source.kind)?;
+        Some(PlaybackSource { kind, id: source.id, display_name: source.name })
+    });
+    crate::tidal::play_history::Play {
+        track_id: row.track_id,
+        started_at_ms: row.started_at_ms,
+        listened_ms: row.listened_ms,
+        source,
+    }
+}
+
+/// A play's source as the play log keeps it: the kind under its
+/// [`log_name`](crate::tidal::models::PlaybackSourceKind::log_name).
+fn source_for_log(play: &crate::tidal::play_history::Play) -> Option<crate::cache::PlaySource> {
+    let source = play.source.as_ref()?;
+    let kind = source.kind.log_name()?.to_string();
+    Some(crate::cache::PlaySource { kind, id: source.id.clone(), name: source.display_name.clone() })
 }
 
 /// How many image loads may be in flight at once.
@@ -175,7 +197,7 @@ impl AppModel {
                 handle.spawn(async move {
                     db.put_play_history(&track_id, played_at_ms, &bytes).await;
                     if let Some(play) = play {
-                        db.put_play_start(&play.track_id, play.started_at_ms).await;
+                        db.put_play_start(&play.track_id, play.started_at_ms, source_for_log(&play).as_ref()).await;
                     }
                 });
             }
@@ -755,5 +777,46 @@ impl AppModel {
                 tracing::error!("Failed to save screenshot to {}: {e}", path.display());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod play_log_tests {
+    use super::{play_from_log, source_for_log};
+    use crate::cache::{LoggedPlay, PlaySource};
+    use crate::tidal::models::PlaybackSource;
+    use crate::tidal::play_history::Play;
+
+    fn play(source: Option<PlaybackSource>) -> Play {
+        Play { track_id: "a".into(), started_at_ms: 1, listened_ms: Some(2), source }
+    }
+
+    fn row(source: Option<PlaySource>) -> LoggedPlay {
+        LoggedPlay { started_at_ms: 1, track_id: "a".into(), listened_ms: Some(2), source }
+    }
+
+    #[test]
+    fn a_play_reads_back_from_the_log_as_it_was_written_whatever_it_was_from() {
+        let sources = [
+            None,
+            Some(PlaybackSource::album("1", "An album")),
+            Some(PlaybackSource::playlist("2", "A playlist")),
+            Some(PlaybackSource::mix("3", "A mix")),
+            Some(PlaybackSource::artist("4", "An artist")),
+            Some(PlaybackSource::track_radio("5", "A radio")),
+        ];
+        for source in sources {
+            let play = play(source);
+            assert_eq!(play_from_log(row(source_for_log(&play))), play);
+        }
+        // The names on disk are the log's own, and stay as they are.
+        let album = source_for_log(&play(Some(PlaybackSource::album("1", "An album"))));
+        assert_eq!(album, Some(PlaySource { kind: "album".into(), id: "1".into(), name: "An album".into() }));
+    }
+
+    #[test]
+    fn a_source_of_an_unknown_kind_is_read_as_none() {
+        let later = PlaySource { kind: "hologram".into(), id: "1".into(), name: "Later".into() };
+        assert_eq!(play_from_log(row(Some(later))), play(None));
     }
 }

@@ -463,7 +463,7 @@
 //! | `view_cache` | A view's last answer from TIDAL, as JSON, under keys such as `library:playlists`, `album:<id>:tracks`, `search:<query>` | [`VIEW_CACHE_BUDGET_BYTES`](crate::handlers::view_cache::VIEW_CACHE_BUDGET_BYTES) in all, [`MAX_VIEW_ENTRY_BYTES`](crate::handlers::view_cache::MAX_VIEW_ENTRY_BYTES) each; the least recently read goes first |
 //! | `image` | Covers as downloaded, by URL, and the 2×2 playlist covers made from them | The "image cache" setting, 200 MB unless changed; the least recently read goes first |
 //! | `play_history` | One row per track ever played, newest first | None. A schema change never drops it |
-//! | `play_log` | One row per play: when it started, of which track, and how long it lasted once that is known | None. A schema change never drops it |
+//! | `play_log` | One row per play: when it started, of which track, how long it lasted once that is known, and the album, playlist, mix or artist it was played from | None. A schema change never drops it |
 //!
 //! Songs and videos are **not** kept anywhere: GStreamer streams them and
 //! nothing of them is written to disk.

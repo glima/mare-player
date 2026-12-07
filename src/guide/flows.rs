@@ -540,11 +540,14 @@
 //! history but opens no listen: only tracks are reported.
 //!
 //! The play log is written at the same two moments. A start adds a play
-//! to it with the history's entry, and the end of a listen, counted or
-//! not, files how long it lasted under that play
-//! ([`AppModel::finish_logged_play`]). A play with no listen to end it
-//! keeps no length: a video, or a track that was playing when the player
-//! quit.
+//! to it with the history's entry, and with the source of the queue if
+//! that is a container: the same source the listen is reported with, kept
+//! under names of the log's own
+//! ([`PlaybackSourceKind::log_name`](crate::tidal::models::PlaybackSourceKind::log_name)).
+//! The end of a listen, counted or not, files how long it lasted under
+//! that play ([`AppModel::finish_logged_play`]). A play with no listen to
+//! end it keeps no length: a video, or a track that was playing when the
+//! player quit.
 //!
 //! # A media key
 //!

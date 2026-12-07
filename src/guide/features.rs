@@ -165,8 +165,10 @@
 //! this machine and is not TIDAL's "Recently Played".
 //!
 //! Beside it, unseen, is the play log: a line for every time a track
-//! started, with how long it was listened to. The [stats](#stats) count
-//! plays from it. Clearing the history clears it too.
+//! started, with how long it was listened to and the album, playlist, mix
+//! or artist it was played from. The [stats](#stats) count plays from it;
+//! nothing shows what they were played from yet. Clearing the history
+//! clears it too.
 //!
 //! *Code:* [`AppModel::view_history`],
 //! [`crate::tidal::play_history`].

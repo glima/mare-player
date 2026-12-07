@@ -322,7 +322,7 @@ mod tests {
     async fn the_most_played_are_listed_once_a_track_was_played_twice_and_play() {
         use crate::tidal::play_history::Play;
         let mut app = app(0);
-        let play = |started_at_ms| Play { track_id: "played-3".into(), started_at_ms, listened_ms: None };
+        let play = |started_at_ms| Play { track_id: "played-3".into(), started_at_ms, listened_ms: None, source: None };
         app.play_history.set_plays(vec![play(1)]);
         app.handle_show_stats();
         assert!(

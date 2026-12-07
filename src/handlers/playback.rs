@@ -445,7 +445,7 @@ impl AppModel {
                     // Record in local play history and open a TIDAL
                     // play-attribution session, which finalises the previous
                     // one and returns the task that reports it.
-                    self.play_history.record(&track);
+                    self.play_history.record(&track, self.playback_source.as_ref());
                     self.persist_play_history();
                     self.open_play_session(&track)
                 } else {
@@ -510,7 +510,7 @@ impl AppModel {
             self.playback_position = 0.0;
             self.playback_state = PlaybackState::Playing;
 
-            self.play_history.record(&track);
+            self.play_history.record(&track, self.playback_source.as_ref());
             self.persist_play_history();
             let report_task = self.open_play_session(&track);
 
@@ -567,7 +567,7 @@ impl AppModel {
                             duration: track.duration as f64,
                             playlist_name: self.playback_source.as_ref().map(|s| s.display_name.clone()),
                         });
-                        self.play_history.record(&track);
+                        self.play_history.record(&track, self.playback_source.as_ref());
                         self.persist_play_history();
                         tracing::info!("Video handed to pop-out window: {}", track);
                         return Task::batch([self.update_mpris_state(), self.refresh_now_playing_lyrics(&track)]);
@@ -598,7 +598,7 @@ impl AppModel {
                             playlist_name: self.playback_source.as_ref().map(|s| s.display_name.clone()),
                         });
                         self.playback_position = 0.0;
-                        self.play_history.record(&track);
+                        self.play_history.record(&track, self.playback_source.as_ref());
                         self.persist_play_history();
                         tracing::info!("Video playback started: {}", track);
                         return Task::batch([self.update_mpris_state(), self.refresh_now_playing_lyrics(&track)]);
@@ -1496,6 +1496,7 @@ mod resolution_tests {
 #[cfg(test)]
 mod play_report_tests {
     use super::{AppModel, Track};
+    use crate::tidal::models::PlaybackSource;
     use cosmic::Application;
 
     /// A model with a listen of a 200 s track open, `heard` seconds into it.
@@ -1540,14 +1541,14 @@ mod play_report_tests {
     }
 
     /// Start a 200 s track as the playback handlers do: into the history and
-    /// the play log, then a listen. Not in the same millisecond as the play
-    /// before, which no real start is.
+    /// the play log, with what the queue came from, then a listen. Not in
+    /// the same millisecond as the play before, which no real start is.
     fn start(app: &mut AppModel, id: &str) {
         while app.play_history.plays().last().is_some_and(|last| last.started_at_ms == chrono::Utc::now().timestamp_millis()) {
             std::hint::spin_loop();
         }
         let track = Track { id: id.into(), duration: 200, ..Track::default() };
-        app.play_history.record(&track);
+        app.play_history.record(&track, app.playback_source.as_ref());
         app.persist_play_history();
         drop(app.open_play_session(&track));
     }
@@ -1582,7 +1583,7 @@ mod play_report_tests {
         assert_eq!(lengths(&app), [("1", Some(10_000)), ("1", Some(45_500)), ("2", Some(200_000))]);
 
         // A video goes in as it starts, and has no listen to time it.
-        app.play_history.record(&Track { id: "video".into(), is_video: true, ..Track::default() });
+        app.play_history.record(&Track { id: "video".into(), is_video: true, ..Track::default() }, None);
         app.persist_play_history();
         drop(app.handle_stop_playback());
         assert_eq!(lengths(&app).last(), Some(&("video", None)));
@@ -1599,25 +1600,42 @@ mod play_report_tests {
         };
         app.cache_db = Some(db.clone());
 
-        /// The log in the database, once the writes in flight have landed.
-        async fn saved(db: &crate::cache::Db, want: usize) -> Vec<(String, Option<i64>)> {
+        /// The log in the database, once the writes in flight have landed:
+        /// each play's track, length, and the kind and name of its source.
+        async fn saved(db: &crate::cache::Db, want: usize) -> Vec<(String, Option<i64>, Option<(String, String)>)> {
             let mut rows = Vec::new();
             for _ in 0..1000 {
                 tokio::task::yield_now().await;
                 rows = db.get_play_log().await;
-                if rows.len() == want && (want == 0 || rows.iter().all(|(_, _, listened)| listened.is_some())) {
+                if rows.len() == want && rows.iter().all(|row| row.listened_ms.is_some()) {
                     break;
                 }
             }
-            rows.into_iter().map(|(_, track_id, listened)| (track_id, listened)).collect()
+            rows.into_iter()
+                .map(|row| (row.track_id, row.listened_ms, row.source.map(|source| (source.kind, source.name))))
+                .collect()
         }
 
+        // An album's queue, then one from the favourites, which is from no
+        // container.
+        app.playback_source = Some(PlaybackSource::album("77", "Tago Mago"));
         start(&mut app, "1");
         hear(&mut app, 10.0);
+        app.playback_source = Some(PlaybackSource::ad_hoc("Favorites"));
         start(&mut app, "2");
         hear(&mut app, 61.0);
         drop(app.handle_stop_playback());
-        assert_eq!(saved(&db, 2).await, [("1".to_string(), Some(10_000)), ("2".to_string(), Some(61_000))]);
+        assert_eq!(
+            saved(&db, 2).await,
+            [
+                ("1".to_string(), Some(10_000), Some(("album".to_string(), "Tago Mago".to_string()))),
+                ("2".to_string(), Some(61_000), None)
+            ]
+        );
+        assert_eq!(
+            app.play_history.plays().first().and_then(|play| play.source.clone()),
+            Some(PlaybackSource::album("77", "Tago Mago"))
+        );
 
         // What is loaded at the next start is what was written.
         let loaded = crate::handlers::misc::load_play_log(&db).await;

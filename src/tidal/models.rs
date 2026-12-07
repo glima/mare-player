@@ -708,11 +708,36 @@ impl PlaybackSourceKind {
             Self::Track => "TRACK",
         }
     }
+
+    /// The name this kind is kept under in the local play log, or `None`
+    /// for [`Track`](Self::Track), which is no container and is not kept.
+    ///
+    /// These are the log's own names, not TIDAL's
+    /// ([`as_tidal_str`](Self::as_tidal_str)): what is on disk must still
+    /// read after TIDAL's wording, or what is known of it, changes.
+    pub fn log_name(&self) -> Option<&'static str> {
+        match self {
+            Self::Album => Some("album"),
+            Self::Playlist => Some("playlist"),
+            Self::Mix => Some("mix"),
+            Self::Artist => Some("artist"),
+            Self::TrackRadio => Some("track_radio"),
+            Self::Track => None,
+        }
+    }
+
+    /// The kind kept in the play log under `name`
+    /// ([`log_name`](Self::log_name)), or `None` for a name not known.
+    pub fn from_log_name(name: &str) -> Option<Self> {
+        [Self::Album, Self::Playlist, Self::Mix, Self::Artist, Self::TrackRadio]
+            .into_iter()
+            .find(|kind| kind.log_name() == Some(name))
+    }
 }
 
 /// Resolved source for a playback session: the kind of container, its
 /// TIDAL id, and a human-readable name for UI display.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaybackSource {
     /// What kind of container the queue was started from.
     pub kind: PlaybackSourceKind,

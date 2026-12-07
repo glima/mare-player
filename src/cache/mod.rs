@@ -10,9 +10,9 @@
 //! * **image cache** — artwork blobs (replacing the on-disk image partition);
 //! * **play history** — one row per played track (dedup + move-to-front by
 //!   track id, ordered by play time), and the **play log** — one row per
-//!   play, never rewritten but to add how long it lasted. These two are the
-//!   *non-disposable* tables, since TIDAL exposes no "recently played"
-//!   endpoint to rebuild them from.
+//!   play, with what it was played from, never rewritten but to add how
+//!   long it lasted. These two are the *non-disposable* tables, since TIDAL
+//!   exposes no "recently played" endpoint to rebuild them from.
 //!
 //! Songs and videos are deliberately **not** stored here: GStreamer streams
 //! them straight from TIDAL, and nothing is written to disk for playback.
@@ -115,6 +115,32 @@ impl Totals {
             Evicted::ViewCache => &self.view_cache,
         }
     }
+}
+
+/// What a play in the play log was played from, as the three texts it is
+/// kept as. What they mean is their writer's business
+/// ([`crate::tidal::play_history`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaySource {
+    /// The kind of container.
+    pub kind: String,
+    /// The container's id.
+    pub id: String,
+    /// The container's name.
+    pub name: String,
+}
+
+/// A row of the play log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoggedPlay {
+    /// When the play started, in Unix milliseconds.
+    pub started_at_ms: i64,
+    /// The track played.
+    pub track_id: String,
+    /// How long it lasted, in milliseconds, if that was seen.
+    pub listened_ms: Option<i64>,
+    /// What it was played from, if it was from a container.
+    pub source: Option<PlaySource>,
 }
 
 /// Handle to the cache database. Cheap to clone (shared connection).
@@ -225,18 +251,40 @@ impl Db {
         // Non-disposable too: one row per play, where `play_history` keeps
         // only the latest of each track. `started_at` is epoch millis, and
         // `listened_ms` is NULL until the play ends, and for good if it was
-        // not seen to (a video, or the player quit while it played).
-        // Created unconditionally, as `play_history` is.
+        // not seen to (a video, or the player quit while it played). The
+        // three `source_*` columns say what it was played from (the kind
+        // of container, its id, its name), and are NULL together for a
+        // play from none. Created unconditionally, as `play_history` is.
         conn.execute(
             "CREATE TABLE IF NOT EXISTS play_log (
                 started_at  INTEGER NOT NULL,
                 track_id    TEXT NOT NULL,
                 listened_ms INTEGER,
+                source_kind TEXT,
+                source_id   TEXT,
+                source_name TEXT,
                 PRIMARY KEY (started_at, track_id)
             )",
             (),
         )
         .await?;
+        // The table was first made without the `source_*` columns, and a
+        // table that is there is not made again: give one made then the
+        // columns it lacks. Its plays so far are from no known source.
+        let mut columns = Vec::new();
+        {
+            let mut rows = conn.query("PRAGMA table_info(play_log)", ()).await?;
+            while let Some(row) = rows.next().await? {
+                if let Some(name) = row.get_value(1)?.as_text() {
+                    columns.push(name.clone());
+                }
+            }
+        }
+        for column in ["source_kind", "source_id", "source_name"] {
+            if !columns.iter().any(|name| name == column) {
+                conn.execute(&format!("ALTER TABLE play_log ADD COLUMN {column} TEXT"), ()).await?;
+            }
+        }
 
         conn.execute(&format!("PRAGMA user_version = {SCHEMA_VERSION}"), ()).await?;
         Ok(())
@@ -374,15 +422,26 @@ impl Db {
     // ── play log ────────────────────────────────────────────────────────
 
     /// Add a play of `track_id` that started at `started_at_ms` to the play
-    /// log, its length not yet known. A play already there is left as it is,
-    /// so this and [`Self::put_play_length`] may arrive in either order.
-    pub async fn put_play_start(&self, track_id: &str, started_at_ms: i64) {
+    /// log, its length not yet known, with the `source` it was played from
+    /// if it had one. A play already there keeps its length, so this and
+    /// [`Self::put_play_length`] may arrive in either order.
+    pub async fn put_play_start(&self, track_id: &str, started_at_ms: i64, source: Option<&PlaySource>) {
         let conn = self.conn.lock().await;
         let res = conn
             .execute(
-                "INSERT INTO play_log (started_at, track_id) VALUES (?1, ?2)
-                 ON CONFLICT(started_at, track_id) DO NOTHING",
-                (started_at_ms, track_id),
+                "INSERT INTO play_log (started_at, track_id, source_kind, source_id, source_name)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(started_at, track_id) DO UPDATE SET
+                    source_kind = excluded.source_kind,
+                    source_id = excluded.source_id,
+                    source_name = excluded.source_name",
+                (
+                    started_at_ms,
+                    track_id,
+                    source.map(|source| source.kind.clone()),
+                    source.map(|source| source.id.clone()),
+                    source.map(|source| source.name.clone()),
+                ),
             )
             .await;
         if let Err(e) = res {
@@ -406,12 +465,13 @@ impl Db {
         }
     }
 
-    /// Load the play log, oldest first: when each play started, of which
-    /// track, and how long it lasted if that is known.
-    pub async fn get_play_log(&self) -> Vec<(i64, String, Option<i64>)> {
+    /// Load the play log, oldest first.
+    pub async fn get_play_log(&self) -> Vec<LoggedPlay> {
         let conn = self.conn.lock().await;
         let mut out = Vec::new();
-        let mut rows = match conn.query("SELECT started_at, track_id, listened_ms FROM play_log ORDER BY started_at", ()).await {
+        let query = "SELECT started_at, track_id, listened_ms, source_kind, source_id, source_name
+                     FROM play_log ORDER BY started_at";
+        let mut rows = match conn.query(query, ()).await {
             Ok(rows) => rows,
             Err(e) => {
                 tracing::warn!("cache get_play_log failed: {e}");
@@ -421,9 +481,14 @@ impl Db {
         while let Ok(Some(row)) = rows.next().await {
             let started_at = row.get_value(0).ok().and_then(|v| v.as_integer().copied());
             let track_id = row.get_value(1).ok().and_then(|v| v.as_text().cloned());
-            let listened = row.get_value(2).ok().and_then(|v| v.as_integer().copied());
-            if let (Some(started_at), Some(track_id)) = (started_at, track_id) {
-                out.push((started_at, track_id, listened));
+            let listened_ms = row.get_value(2).ok().and_then(|v| v.as_integer().copied());
+            let text = |column| row.get_value(column).ok().and_then(|v| v.as_text().cloned());
+            let source = match (text(3), text(4), text(5)) {
+                (Some(kind), Some(id), Some(name)) => Some(PlaySource { kind, id, name }),
+                _ => None,
+            };
+            if let (Some(started_at_ms), Some(track_id)) = (started_at, track_id) {
+                out.push(LoggedPlay { started_at_ms, track_id, listened_ms, source });
             }
         }
         out
@@ -608,33 +673,75 @@ mod tests {
         assert!(db.get_play_history().await.is_empty());
     }
 
+    /// A row of the play log with no source.
+    fn logged(started_at_ms: i64, track_id: &str, listened_ms: Option<i64>) -> LoggedPlay {
+        LoggedPlay { started_at_ms, track_id: track_id.into(), listened_ms, source: None }
+    }
+
+    fn from_album() -> PlaySource {
+        PlaySource { kind: "album".into(), id: "77".into(), name: "Tago Mago".into() }
+    }
+
     #[tokio::test]
     async fn the_play_log_keeps_every_play_oldest_first() {
         let db = mem_db().await;
-        db.put_play_start("a", 300).await;
-        db.put_play_start("b", 100).await;
+        db.put_play_start("a", 300, None).await;
+        db.put_play_start("b", 100, Some(&from_album())).await;
         // The same track again is another play, where the history has one row.
-        db.put_play_start("a", 200).await;
+        db.put_play_start("a", 200, None).await;
         assert_eq!(
             db.get_play_log().await,
-            [(100, "b".to_string(), None), (200, "a".to_string(), None), (300, "a".to_string(), None)]
+            [LoggedPlay { source: Some(from_album()), ..logged(100, "b", None) }, logged(200, "a", None), logged(300, "a", None)]
         );
     }
 
     #[tokio::test]
     async fn a_plays_length_is_filed_under_its_start_whichever_arrives_first() {
         let db = mem_db().await;
-        db.put_play_start("a", 100).await;
-        db.put_play_start("a", 200).await;
+        db.put_play_start("a", 100, Some(&from_album())).await;
+        db.put_play_start("a", 200, None).await;
         db.put_play_length("a", 100, 45_000).await;
-        // The length before the start: the start must not undo it.
+        // The length before the start: the start must not undo it, and
+        // still says what the play was from.
         db.put_play_length("b", 300, 7_000).await;
-        db.put_play_start("b", 300).await;
+        db.put_play_start("b", 300, Some(&from_album())).await;
         // And a start told twice is one play.
-        db.put_play_start("a", 200).await;
+        db.put_play_start("a", 200, None).await;
         assert_eq!(
             db.get_play_log().await,
-            [(100, "a".to_string(), Some(45_000)), (200, "a".to_string(), None), (300, "b".to_string(), Some(7_000))]
+            [
+                LoggedPlay { source: Some(from_album()), ..logged(100, "a", Some(45_000)) },
+                logged(200, "a", None),
+                LoggedPlay { source: Some(from_album()), ..logged(300, "b", Some(7_000)) },
+            ]
+        );
+    }
+
+    /// The play log as it was first made, with a play in it, gains the
+    /// source columns when the database is next opened, and keeps the play.
+    #[tokio::test]
+    async fn a_play_log_made_before_sources_were_kept_gains_them_and_keeps_its_plays() {
+        let db = mem_db().await;
+        {
+            let conn = db.conn.lock().await;
+            for sql in [
+                "DROP TABLE play_log",
+                "CREATE TABLE play_log (started_at INTEGER NOT NULL, track_id TEXT NOT NULL, listened_ms INTEGER, \
+                 PRIMARY KEY (started_at, track_id))",
+                "INSERT INTO play_log (started_at, track_id, listened_ms) VALUES (100, 'old', 9000)",
+            ] {
+                assert!(conn.execute(sql, ()).await.is_ok(), "{sql}");
+            }
+        }
+        // As at the next start, and the one after: the second has nothing to add.
+        assert!(db.init_schema().await.is_ok());
+        assert!(db.init_schema().await.is_ok());
+
+        db.put_play_start("new", 200, Some(&from_album())).await;
+        db.put_play_length("old", 100, 9500).await;
+        assert_eq!(
+            db.get_play_log().await,
+            [logged(100, "old", Some(9500)), LoggedPlay { source: Some(from_album()), ..logged(200, "new", None) }]
         );
     }
 
@@ -642,7 +749,7 @@ mod tests {
     async fn clearing_the_history_clears_the_play_log() {
         let db = mem_db().await;
         db.put_play_history("a", 100, b"entry-a").await;
-        db.put_play_start("a", 100).await;
+        db.put_play_start("a", 100, None).await;
         db.clear_play_history().await;
         assert!(db.get_play_log().await.is_empty());
     }

@@ -390,8 +390,12 @@ mod tests {
         let mut history = history;
         // Forty seconds long: half of it is a play, though under 30 seconds.
         history[4].track.duration = 40;
-        let play =
-            |id: &str, started_at_ms: i64, listened_ms: Option<i64>| Play { track_id: id.into(), started_at_ms, listened_ms };
+        let play = |id: &str, started_at_ms: i64, listened_ms: Option<i64>| Play {
+            track_id: id.into(),
+            started_at_ms,
+            listened_ms,
+            source: None,
+        };
         let plays = [
             play("twice", 1, Some(200_000)),
             play("thrice", 2, Some(30_000)),
