@@ -163,7 +163,7 @@ pub fn menu_bar<'a>(core: &'a Core, app: &'a AppModel, key_binds: &'a HashMap<Ke
                         menu::Item::Button("Playlists", None, TidalMenuAction::ShowPlaylists),
                         menu::Item::Button("Albums", None, TidalMenuAction::ShowAlbums),
                         menu::Item::Button("Tracks", None, TidalMenuAction::ShowFavoriteTracks),
-                        menu::Item::Button("Profiles", None, TidalMenuAction::ShowProfiles),
+                        menu::Item::Button("Artists", None, TidalMenuAction::ShowProfiles),
                     ],
                 ),
                 // ── Playback ────────────────────────────────────
