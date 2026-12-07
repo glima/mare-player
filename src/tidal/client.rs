@@ -189,6 +189,13 @@ fn append_position(entries: &[Track], item: &Track) -> Option<u64> {
     (!present).then_some(entries.len() as u64)
 }
 
+/// The biography to show for an artist: its summary, which suits the
+/// applet's width, or failing that its full text. TIDAL can send either as
+/// null or empty; `None` if it sent nothing to show.
+fn artist_bio(response: tidlers::client::models::artist::ArtistBiographyResponse) -> Option<String> {
+    [response.summary, response.text].into_iter().flatten().find(|bio| !bio.is_empty())
+}
+
 /// A followed artist, stamped with when the user followed it.
 fn followed_artist(entry: tidlers::client::models::collection::artist::CollectionArtistEntry) -> Artist {
     Artist { added_at: favorite_added_at(&entry.added_at), ..Artist::from(entry.data) }
@@ -1382,7 +1389,7 @@ impl TidalAppClient {
                 // Try to fetch bio separately (it may fail for some artists)
                 drop(client_guard);
                 if let Ok(bio) = self.get_artist_bio(artist_id).await {
-                    artist.bio = Some(bio);
+                    artist.bio = bio;
                 }
                 Ok(artist)
             }
@@ -1393,18 +1400,15 @@ impl TidalAppClient {
         }
     }
 
-    /// Get artist biography text
-    async fn get_artist_bio(&self, artist_id: &str) -> TidalResult<String> {
+    /// Get artist biography text, if TIDAL has one (see [`artist_bio`]).
+    async fn get_artist_bio(&self, artist_id: &str) -> TidalResult<Option<String>> {
         let client_guard = self.client.lock().await;
         let client = client_guard.as_ref().ok_or(TidalError::NotAuthenticated)?;
 
         debug!("Getting artist bio for: {}", artist_id);
 
         match client.get_artist_bio(artist_id.to_string()).await {
-            Ok(response) => {
-                // Prefer summary over full text for the applet UI
-                if response.summary.is_empty() { Ok(response.text) } else { Ok(response.summary) }
-            }
+            Ok(response) => Ok(artist_bio(response)),
             Err(e) => {
                 debug!("No bio available for artist {}: {:?}", artist_id, e);
                 Err(TidalError::RequestFailed(format!("{:?}", e)))
@@ -2482,6 +2486,37 @@ mod tests {
             url: "https://example.invalid/playback?token=do-not-log".to_string(),
             body_snippet: body.to_string(),
         })
+    }
+
+    mod biography {
+        use super::super::artist_bio;
+        use serde_json::{Value, json};
+
+        fn bio(fields: Value) -> Option<String> {
+            let mut response = json!({ "source": "TiVo", "lastUpdated": "2026-01-01T00:00:00.000+0000" });
+            response.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
+            artist_bio(serde_json::from_value(response).expect("tidlers biography fixture should deserialize"))
+        }
+
+        #[test]
+        fn the_summary_is_preferred_to_the_full_text() {
+            assert_eq!(bio(json!({ "summary": "Short.", "text": "Long." })).as_deref(), Some("Short."));
+        }
+
+        #[test]
+        fn the_full_text_stands_in_for_a_missing_summary() {
+            for summary in [json!(null), json!("")] {
+                assert_eq!(bio(json!({ "summary": summary, "text": "Long." })).as_deref(), Some("Long."));
+            }
+            assert_eq!(bio(json!({ "text": "Long." })).as_deref(), Some("Long."));
+        }
+
+        #[test]
+        fn there_is_no_biography_when_tidal_sends_neither() {
+            assert_eq!(bio(json!({})), None);
+            assert_eq!(bio(json!({ "summary": null, "text": null })), None);
+            assert_eq!(bio(json!({ "summary": "", "text": "" })), None);
+        }
     }
 
     mod lyrics {
