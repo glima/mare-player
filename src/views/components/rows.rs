@@ -203,6 +203,23 @@ pub(crate) fn build_profile_artist_row<'a>(loaded_images: &HandleCache, artist: 
     list_item(row, Message::ShowArtistDetail(artist.id.clone()), 6)
 }
 
+/// The line under a playlist's title, "TIDAL · 12 tracks · 3 videos" or
+/// "12 tracks · Private": who made it when that's known (a favourite in the
+/// user's list), the counts there are, and whether it's public when that's
+/// known (only for the user's own). `None` when none of it is.
+fn playlist_details(playlist: &Playlist) -> Option<String> {
+    let details: Vec<String> = [
+        playlist.creator_name.clone(),
+        (playlist.num_tracks > 0).then(|| fl!("track-count", count = playlist.num_tracks)),
+        (playlist.num_videos > 0).then(|| fl!("video-count", count = playlist.num_videos)),
+        playlist.public.map(|public| if public { fl!("playlist-public") } else { fl!("playlist-private") }),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    (!details.is_empty()).then(|| details.join(" · "))
+}
+
 // =============================================================================
 // Row Builders (methods delegating to the free functions above)
 // =============================================================================
@@ -255,19 +272,8 @@ impl AppModel {
         let mut info_children: Vec<Element<'_, Message>> =
             vec![text(playlist.title.clone()).size(13).wrapping(Wrapping::None).into()];
 
-        // "12 tracks · 3 videos · Private": the counts there are, and
-        // whether it's public when that's known (only for the user's own
-        // playlists).
-        let details: Vec<String> = [
-            (playlist.num_tracks > 0).then(|| fl!("track-count", count = playlist.num_tracks)),
-            (playlist.num_videos > 0).then(|| fl!("video-count", count = playlist.num_videos)),
-            playlist.public.map(|public| if public { fl!("playlist-public") } else { fl!("playlist-private") }),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        if !details.is_empty() {
-            info_children.push(text(details.join(" · ")).size(11).wrapping(Wrapping::None).into());
+        if let Some(details) = playlist_details(playlist) {
+            info_children.push(text(details).size(11).wrapping(Wrapping::None).into());
         }
 
         let info = fading_text_column(info_children);
@@ -361,6 +367,18 @@ mod tests {
         // width, inter-control gap, then half the 20px compact radio button.
         let radio_center = Point::new(300.0 - 8.0 - opts.duration_column_width() - 4.0 - 10.0, 24.0);
         (build_track_row(&HandleCache::new(0), &track, 0, &opts), radio_center)
+    }
+
+    #[test]
+    fn a_playlists_details_name_its_maker_when_it_is_someone_elses() {
+        use super::playlist_details;
+        use crate::tidal::models::Playlist;
+        let tracks = crate::fl!("track-count", count = 12);
+        let own = Playlist { num_tracks: 12, public: Some(false), is_user_playlist: true, ..Default::default() };
+        assert_eq!(playlist_details(&own), Some(format!("{tracks} · {}", crate::fl!("playlist-private"))));
+        let favorite = Playlist { creator_name: Some("TIDAL".into()), num_tracks: 12, ..Default::default() };
+        assert_eq!(playlist_details(&favorite), Some(format!("TIDAL · {tracks}")));
+        assert_eq!(playlist_details(&Playlist::default()), None);
     }
 
     #[test]

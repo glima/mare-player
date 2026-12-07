@@ -10,12 +10,16 @@
 //!
 //! **Deleting.** A playlist the user created can be deleted from its page,
 //! after they confirm. It leaves the list once TIDAL has deleted it.
+//!
+//! **Favouriting.** A playlist someone else made can be made a favourite from
+//! its page, which lists it with the user's own, and taken out again. The
+//! user's own are not favourites: they are theirs to delete.
 
 use cosmic::prelude::*;
 
 use crate::messages::Message;
 use crate::state::{AddToPlaylist, AppModel, ViewState};
-use crate::tidal::models::Track;
+use crate::tidal::models::{Playlist, Track};
 
 /// A finished add: which playlist, and whether the item went in (`false`:
 /// it was already there).
@@ -123,6 +127,65 @@ impl AppModel {
     /// Whether `uuid` is a playlist the user created, and so can delete.
     pub(crate) fn owns_playlist(&self, uuid: &str) -> bool {
         self.user_playlists.iter().any(|p| p.uuid == uuid && p.is_user_playlist)
+    }
+
+    /// Whether `uuid` is someone else's playlist that the user made a
+    /// favourite: one in their list that they did not create.
+    pub(crate) fn is_favorite_playlist(&self, uuid: &str) -> bool {
+        self.user_playlists.iter().any(|p| p.uuid == uuid && !p.is_user_playlist)
+    }
+
+    /// Make the playlist `uuid` a favourite, or stop it being one. Does
+    /// nothing for a playlist the user created.
+    pub fn handle_toggle_favorite_playlist(&self, uuid: String, title: String) -> Task<cosmic::Action<Message>> {
+        if self.owns_playlist(&uuid) {
+            return Task::none();
+        }
+        let is_favorite = self.is_favorite_playlist(&uuid);
+        let client = self.tidal_client.clone();
+        Task::perform(
+            async move {
+                let client = client.lock().await;
+                let toggled = if is_favorite {
+                    client.remove_favorite_playlist(&uuid).await
+                } else {
+                    client.add_favorite_playlist(&uuid).await
+                };
+                toggled.map(|()| (uuid, title, !is_favorite)).map_err(|e| e.to_string())
+            },
+            |result| cosmic::Action::App(Message::FavoritePlaylistToggled(result)),
+        )
+    }
+
+    /// List a playlist that became a favourite, or drop one that stopped
+    /// being one; or report why neither happened.
+    ///
+    /// A new favourite is listed at once by its title alone, so its heart
+    /// fills, and the playlists are reloaded for the rest of it (its
+    /// creator, counts and cover).
+    pub fn handle_favorite_playlist_toggled(
+        &mut self,
+        result: Result<(String, String, bool), String>,
+    ) -> Task<cosmic::Action<Message>> {
+        match result {
+            Ok((uuid, title, true)) => {
+                if !self.user_playlists.iter().any(|p| p.uuid == uuid) {
+                    let added_at = Some(crate::handlers::data::favorites::now_ms());
+                    self.user_playlists.push(Playlist { uuid, title, added_at, ..Default::default() });
+                    self.sort_user_playlists();
+                }
+                self.load_playlists()
+            }
+            Ok((uuid, _, false)) => {
+                self.user_playlists.retain(|p| p.uuid != uuid || p.is_user_playlist);
+                Task::none()
+            }
+            Err(e) => {
+                tracing::error!("Failed to update playlist favorite: {}", e);
+                self.error_message = Some(format!("Failed to update playlist favorite: {}", e));
+                Task::none()
+            }
+        }
     }
 
     /// Delete the playlist awaiting confirmation, leaving its page.
@@ -270,5 +333,52 @@ mod tests {
         drop(app.handle_playlist_deleted(Ok(("b".into(), "B".into()))));
         assert!(!app.user_playlists.iter().any(|p| p.uuid == "b"));
         assert_eq!(app.note, Some(crate::fl!("deleted-playlist", playlist = "B")));
+    }
+
+    fn titles(app: &AppModel) -> Vec<&str> {
+        app.user_playlists.iter().map(|p| p.title.as_str()).collect()
+    }
+
+    #[tokio::test]
+    async fn someone_elses_playlist_becomes_a_favourite_and_stops_being_one() {
+        let mut app = app();
+        app.user_playlists.iter_mut().for_each(|p| p.is_user_playlist = true);
+        assert!(!app.is_favorite_playlist("theirs"));
+
+        // Listed at once, in the list's order (A–Z by default).
+        drop(app.handle_favorite_playlist_toggled(Ok(("theirs".into(), "Aa".into(), true))));
+        assert!(app.is_favorite_playlist("theirs"));
+        assert!(!app.owns_playlist("theirs"));
+        assert_eq!(titles(&app), ["A", "Aa", "B"]);
+        assert!(app.user_playlists[1].added_at.is_some(), "dated now, until TIDAL's date is loaded");
+        // Told twice, listed once.
+        drop(app.handle_favorite_playlist_toggled(Ok(("theirs".into(), "Aa".into(), true))));
+        assert_eq!(titles(&app), ["A", "Aa", "B"]);
+
+        drop(app.handle_favorite_playlist_toggled(Ok(("theirs".into(), "Aa".into(), false))));
+        assert!(!app.is_favorite_playlist("theirs"));
+        assert_eq!(titles(&app), ["A", "B"]);
+    }
+
+    #[tokio::test]
+    async fn the_users_own_playlists_are_never_favourites() {
+        let mut app = app();
+        app.user_playlists.iter_mut().for_each(|p| p.is_user_playlist = true);
+        assert!(app.owns_playlist("a") && !app.is_favorite_playlist("a"));
+        // Nothing answers for one of the user's own, whatever it is told.
+        drop(app.handle_favorite_playlist_toggled(Ok(("a".into(), "A".into(), false))));
+        assert_eq!(titles(&app), ["A", "B"]);
+        drop(app.handle_favorite_playlist_toggled(Ok(("a".into(), "A".into(), true))));
+        assert!(app.owns_playlist("a") && !app.is_favorite_playlist("a"));
+        assert_eq!(titles(&app), ["A", "B"]);
+    }
+
+    #[tokio::test]
+    async fn a_favourite_that_could_not_be_changed_is_reported_and_stays_as_it_was() {
+        let mut app = app();
+        app.user_playlists.iter_mut().for_each(|p| p.is_user_playlist = true);
+        drop(app.handle_favorite_playlist_toggled(Err("HTTP 400".into())));
+        assert_eq!(app.error_message.as_deref(), Some("Failed to update playlist favorite: HTTP 400"));
+        assert_eq!(titles(&app), ["A", "B"]);
     }
 }

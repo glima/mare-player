@@ -841,6 +841,8 @@ impl cosmic::Application for AppModel {
                 self.handle_favorite_toggled(result);
                 Task::none()
             }
+            Message::ToggleFavoritePlaylist(uuid, title) => self.handle_toggle_favorite_playlist(uuid, title),
+            Message::FavoritePlaylistToggled(result) => self.handle_favorite_playlist_toggled(result),
             Message::ToggleFavoriteAlbum(album) => self.handle_toggle_favorite_album(album),
             Message::FavoriteAlbumToggled(result) => {
                 self.handle_favorite_album_toggled(result);

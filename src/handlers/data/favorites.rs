@@ -55,7 +55,7 @@ fn collation_key(name: &str) -> String {
 
 /// Now, in Unix milliseconds: the date given to an item liked or followed
 /// in the app, until the next load brings TIDAL's own.
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
 

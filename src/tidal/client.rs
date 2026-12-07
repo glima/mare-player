@@ -24,6 +24,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use tidlers::client::api::events::PlaybackReporter;
 use tidlers::client::models::collection::album::CollectionFavoriteAlbumsResponse;
+use tidlers::client::models::collection::folder::{FolderItem, FolderItemData, FolderItemsResponse};
 use tidlers::client::models::collection::track::CollectionFavoriteTracksResponse;
 use tidlers::client::models::events::PlaybackSession;
 use tidlers::client::models::home::{HomeItem, HomeListItem, HomeMixData, HomeShortcutItem};
@@ -205,6 +206,61 @@ fn followed_artist(entry: tidlers::client::models::collection::artist::Collectio
 fn user_playlist(playlist: PlaylistResponse) -> Playlist {
     let added_at = favorite_added_at(&playlist.created);
     Playlist { added_at, ..Playlist::from(playlist) }
+}
+
+/// Why tidlers could not read a response, from its message for that:
+/// `failed to parse JSON response from {url} (status {status}): {reason}`,
+/// then the whole response on the lines after. The reason is what was
+/// wrong and at which field; it holds neither the URL nor the response.
+/// `None` if the message is not in that form.
+fn unreadable_reason(message: &str) -> Option<&str> {
+    message.lines().next()?.split_once("): ").map(|(_, reason)| reason)
+}
+
+/// Something in a folder of the user's collection that the playlists list
+/// has a use for.
+#[derive(Debug)]
+enum CollectionEntry {
+    /// A playlist someone else made, which is in the collection because the
+    /// user made it a favourite; dated by when they did.
+    Favorite(Playlist),
+    /// A folder, by its id: more of the collection, still to be read.
+    Folder(String),
+}
+
+/// What an item of a collection folder is to the playlists list
+/// ([`CollectionEntry`]), or `None` if it is nothing to it.
+///
+/// The user's own playlists are in the collection too. They are nothing
+/// here because [`TidalAppClient::get_user_playlists`] has them from the
+/// call that says whether each is public.
+fn collection_entry(item: FolderItem, user_id: Option<u64>) -> Option<CollectionEntry> {
+    match item.data {
+        FolderItemData::Folder(folder) => Some(CollectionEntry::Folder(folder.id)),
+        FolderItemData::Playlist(playlist) => {
+            let creator = playlist.creator.as_ref().and_then(|creator| u64::try_from(creator.id).ok());
+            if user_id.is_some() && creator == user_id {
+                return None;
+            }
+            // As for the user's own: `image` is not served square.
+            let image = [playlist.square_image, playlist.image].into_iter().flatten().find(|id| !id.is_empty());
+            Some(CollectionEntry::Favorite(Playlist {
+                uuid: playlist.uuid,
+                title: playlist.title,
+                description: playlist.description,
+                creator_name: playlist.creator.and_then(|creator| creator.name).filter(|name| !name.is_empty()),
+                num_tracks: playlist.number_of_tracks.unwrap_or(0) as u32,
+                num_videos: playlist.number_of_videos.unwrap_or(0) as u32,
+                duration: playlist.duration.unwrap_or(0) as u32,
+                last_updated: playlist.last_updated,
+                image_url: image.as_deref().map(tidal_cover_url),
+                is_user_playlist: false,
+                added_at: item.added_at.as_deref().and_then(favorite_added_at),
+                public: None,
+            }))
+        }
+        FolderItemData::Unknown(_) => None,
+    }
 }
 
 /// When something joined the user's collection, as Unix milliseconds, from a
@@ -1040,27 +1096,102 @@ impl TidalAppClient {
         }
     }
 
-    /// Get the playlists in the user's collection, as tidlers'
-    /// `list_playlists` returns them. The arguments are not used.
+    /// Get the playlists in the user's collection: the ones they created,
+    /// as tidlers' `list_playlists` returns them, and then the ones they made
+    /// a favourite ([`Self::get_favorite_playlists`]). The arguments are not
+    /// used.
     pub async fn get_user_playlists(&self, _limit: Option<u32>, _offset: Option<u32>) -> TidalResult<Vec<Playlist>> {
         // Ensure token is valid before the operation
         self.ensure_valid_token().await?;
 
-        let client_guard = self.client.lock().await;
-        let client = client_guard.as_ref().ok_or(TidalError::NotAuthenticated)?;
-
         debug!("Getting user playlists");
 
-        match client.list_playlists().await {
-            Ok(response) => {
-                let playlists: Vec<Playlist> = response.items.into_iter().map(user_playlist).collect();
-                Ok(playlists)
+        let mut playlists: Vec<Playlist> = {
+            let client_guard = self.client.lock().await;
+            let client = client_guard.as_ref().ok_or(TidalError::NotAuthenticated)?;
+            match client.list_playlists().await {
+                Ok(response) => response.items.into_iter().map(user_playlist).collect(),
+                Err(e) => {
+                    error!("Failed to get playlists: {:?}", e);
+                    return Err(TidalError::RequestFailed(format!("{:?}", e)));
+                }
             }
-            Err(e) => {
-                error!("Failed to get playlists: {:?}", e);
-                Err(TidalError::RequestFailed(format!("{:?}", e)))
+        };
+        // Never the same playlist twice, whoever TIDAL says made it.
+        let own: HashSet<String> = playlists.iter().map(|p| p.uuid.clone()).collect();
+        playlists.extend(self.get_favorite_playlists().await?.into_iter().filter(|p| !own.contains(&p.uuid)));
+        Ok(playlists)
+    }
+
+    /// The playlists the user made a favourite: everything in their
+    /// collection that they did not create
+    /// ([`Self::collect_favorite_playlists`]).
+    async fn get_favorite_playlists(&self) -> TidalResult<Vec<Playlist>> {
+        let user_id = {
+            let client_guard = self.client.lock().await;
+            client_guard.as_ref().ok_or(TidalError::NotAuthenticated)?.session.auth.user_id
+        };
+        let playlists = Self::collect_favorite_playlists(user_id, |folder, cursor| async move {
+            let client_guard = self.client.lock().await;
+            let client = client_guard.as_ref().ok_or(tidlers::error::TidalError::NotAuthenticated)?;
+            client.get_playlist_folders(folder, None::<String>, Some(50), None, None, None, cursor).await
+        })
+        .await?;
+        info!("Loaded {} favourite playlists", playlists.len());
+        Ok(playlists)
+    }
+
+    /// Read the collection folder by folder from the top one (`root`), each
+    /// to its end, and keep the playlists `user_id` did not create
+    /// ([`collection_entry`]). `fetch_page` reads one page of a folder, from
+    /// a cursor.
+    async fn collect_favorite_playlists<F, Fut>(user_id: Option<u64>, mut fetch_page: F) -> TidalResult<Vec<Playlist>>
+    where
+        F: FnMut(String, Option<String>) -> Fut,
+        Fut: std::future::Future<Output = Result<FolderItemsResponse, tidlers::error::TidalError>>,
+    {
+        let mut playlists = Vec::new();
+        let mut folders = vec!["root".to_string()];
+        let mut read = HashSet::new();
+        while let Some(folder) = folders.pop() {
+            // A folder listed twice is read once.
+            if !read.insert(folder.clone()) {
+                continue;
+            }
+            // One entry for every item, kept or not: a folder ends at an
+            // empty page, not at a page with nothing in it to keep.
+            let entries = Self::collect_cursor_pages("Favourite playlists", |cursor| {
+                let page = fetch_page(folder.clone(), cursor);
+                async move {
+                    let page = page.await?;
+                    Ok((page.items.into_iter().map(|item| collection_entry(item, user_id)).collect(), page.cursor))
+                }
+            })
+            .await?;
+            for entry in entries.into_iter().flatten() {
+                match entry {
+                    CollectionEntry::Favorite(playlist) => playlists.push(playlist),
+                    CollectionEntry::Folder(id) => folders.push(id),
+                }
             }
         }
+        Ok(playlists)
+    }
+
+    /// Make someone else's playlist one of the user's favourites.
+    pub async fn add_favorite_playlist(&self, uuid: &str) -> TidalResult<()> {
+        debug!("Adding playlist {} to favorites", uuid);
+        self.add_to_favorites(ResourceType::Playlists, uuid).await
+    }
+
+    /// Take a playlist out of the user's favourites.
+    ///
+    /// This is the favourites call and not the collection one that
+    /// [`Self::delete_playlist`] uses: asked to remove a playlist the user
+    /// created, that one deletes it.
+    pub async fn remove_favorite_playlist(&self, uuid: &str) -> TidalResult<()> {
+        debug!("Removing playlist {} from favorites", uuid);
+        self.remove_from_favorites(ResourceType::Playlists, uuid).await
     }
 
     /// Create an empty playlist for the user, private unless `public`.
@@ -2071,6 +2202,14 @@ impl TidalAppClient {
             ApiError::RequestClient(RequestClientError::Unauthorized) => {
                 TidalError::RequestFailed(format!("TIDAL refused the {context} request (HTTP 401)"))
             }
+            // Which field tidlers could not read is the one thing that says
+            // what to fix, so it is logged; the banner stays general.
+            ApiError::InvalidResponse(message) => {
+                if let Some(reason) = unreadable_reason(&message) {
+                    warn!("{context}: TIDAL's response could not be read: {reason}");
+                }
+                TidalError::RequestFailed(format!("Could not load {context} from TIDAL. Please try again"))
+            }
             other if is_tidlers_network_error(&other) => {
                 TidalError::NetworkError(format!("Could not reach TIDAL to load {context}. Please try again"))
             }
@@ -2867,6 +3006,139 @@ mod tests {
             assert_eq!(playlist.image_url.as_deref(), Some("https://resources.tidal.com/images/cc/dd/320x320.jpg"));
         }
 
+        /// A playlist in a collection folder, as TIDAL lists it.
+        fn playlist(uuid: &str, title: &str, creator: serde_json::Value, added: &str) -> serde_json::Value {
+            serde_json::json!({
+                "addedAt": added, "itemType": "PLAYLIST", "name": title, "trn": format!("trn:playlist:{uuid}"),
+                "data": {
+                    "uuid": uuid, "itemType": "PLAYLIST", "type": "EDITORIAL", "title": title, "creator": creator,
+                    "description": "Notes", "duration": 600, "numberOfTracks": 12, "numberOfVideos": 1,
+                    "image": "aa-bb", "squareImage": "cc-dd", "lastUpdated": "2026-02-01T00:00:00.000+0000"
+                }
+            })
+        }
+
+        /// A page of a collection folder, read as tidlers reads it.
+        fn collection_page(
+            cursor: Option<&str>,
+            items: Vec<serde_json::Value>,
+        ) -> tidlers::client::models::collection::folder::FolderItemsResponse {
+            serde_json::from_value(serde_json::json!({ "cursor": cursor, "items": items }))
+                .expect("tidlers collection fixture should deserialize")
+        }
+
+        /// A page of the collection's top folder as tidlers reads it: the
+        /// user's own playlist, an editorial one and another user's they
+        /// made favourites, a folder, and something of a kind not known.
+        #[test]
+        fn a_collection_page_yields_the_favourites_and_the_folders() {
+            use super::super::{CollectionEntry, collection_entry};
+            let page: tidlers::client::models::collection::folder::FolderItemsResponse =
+                serde_json::from_value(serde_json::json!({
+                    "cursor": "next", "totalNumberOfItems": 5,
+                    "items": [
+                        playlist("mine", "Road Trip", serde_json::json!({"id": 42, "name": "me", "type": "USER"}), "2026-01-01T00:00:00Z"),
+                        playlist("tidal", "Jazz Bass Essentials", serde_json::json!({"id": 0, "name": "TIDAL", "type": "TIDAL"}), "2026-01-01T00:00:00Z"),
+                        {
+                            "addedAt": "2026-01-02T00:00:00Z", "itemType": "FOLDER", "name": "Later", "trn": "trn:folder:f-1",
+                            "data": {
+                                "createdAt": "2026-01-02T00:00:00Z", "id": "f-1", "itemType": "FOLDER",
+                                "lastModifiedAt": "2026-01-02T00:00:00Z", "name": "Later", "totalNumberOfItems": 1,
+                                "trn": "trn:folder:f-1"
+                            }
+                        },
+                        playlist("theirs", "Someone's mix", serde_json::Value::Null, "not a date"),
+                        { "itemType": "MIX", "data": { "itemType": "MIX", "id": "m-1" } }
+                    ]
+                }))
+                .expect("tidlers collection fixture should deserialize");
+            assert_eq!(page.cursor.as_deref(), Some("next"));
+
+            let mut favorites = Vec::new();
+            let mut folders = Vec::new();
+            for entry in page.items.into_iter().filter_map(|item| collection_entry(item, Some(42))) {
+                match entry {
+                    CollectionEntry::Favorite(playlist) => favorites.push(playlist),
+                    CollectionEntry::Folder(id) => folders.push(id),
+                }
+            }
+            assert_eq!(folders, ["f-1"]);
+            // The user's own (creator 42) is not a favourite.
+            assert_eq!(favorites.iter().map(|p| p.uuid.as_str()).collect::<Vec<_>>(), ["tidal", "theirs"]);
+
+            let tidal = &favorites[0];
+            assert_eq!(tidal.title, "Jazz Bass Essentials");
+            assert_eq!(tidal.creator_name.as_deref(), Some("TIDAL"));
+            assert!(!tidal.is_user_playlist);
+            assert_eq!(tidal.public, None);
+            assert_eq!((tidal.num_tracks, tidal.num_videos, tidal.duration), (12, 1, 600));
+            // Dated by when it was made a favourite, with the square cover.
+            assert_eq!(tidal.added_at, Some(1_767_225_600_000));
+            assert_eq!(tidal.image_url.as_deref(), Some("https://resources.tidal.com/images/cc/dd/320x320.jpg"));
+
+            // No creator and no date TIDAL would recognise: still listed.
+            assert_eq!((favorites[1].creator_name.as_deref(), favorites[1].added_at), (None, None));
+        }
+
+        #[test]
+        fn without_a_user_id_nothing_in_the_collection_is_taken_for_the_users_own() {
+            use super::super::{CollectionEntry, collection_entry};
+            let page = collection_page(
+                None,
+                vec![serde_json::json!({
+                    "itemType": "PLAYLIST",
+                    "data": { "uuid": "p", "itemType": "PLAYLIST", "type": "USER", "title": "P" }
+                })],
+            );
+            let entries: Vec<_> = page.items.into_iter().map(|item| collection_entry(item, None)).collect();
+            assert!(matches!(entries.as_slice(), [Some(CollectionEntry::Favorite(p))] if p.uuid == "p"));
+        }
+
+        /// The walk asks for the top folder, then each folder it finds, each
+        /// page by page.
+        #[tokio::test]
+        async fn the_collection_is_read_folder_by_folder_each_to_its_end() {
+            let me = serde_json::json!({"id": 42, "name": "me", "type": "USER"});
+            let tidal = serde_json::json!({"id": 0, "name": "TIDAL", "type": "TIDAL"});
+            let folder = |id: &str| {
+                serde_json::json!({
+                    "itemType": "FOLDER", "name": id,
+                    "data": {
+                        "createdAt": "2026-01-02T00:00:00Z", "id": id, "itemType": "FOLDER",
+                        "lastModifiedAt": "2026-01-02T00:00:00Z", "name": id, "totalNumberOfItems": 1,
+                        "trn": format!("trn:folder:{id}")
+                    }
+                })
+            };
+            let mut asked = Vec::new();
+            let favorites = TidalAppClient::collect_favorite_playlists(Some(42), |at, cursor| {
+                asked.push(format!("{at} {}", cursor.as_deref().unwrap_or("-")));
+                let page = match (at.as_str(), cursor.as_deref()) {
+                    // A page of nothing but the user's own does not end the folder.
+                    ("root", None) => collection_page(Some("2"), vec![playlist("mine", "Mine", me.clone(), "")]),
+                    ("root", Some("2")) => {
+                        collection_page(None, vec![playlist("a", "A", tidal.clone(), ""), folder("f-1"), folder("f-1")])
+                    }
+                    ("f-1", None) => collection_page(None, vec![playlist("b", "B", tidal.clone(), ""), folder("root")]),
+                    other => panic!("unexpected page {other:?}"),
+                };
+                ready(Ok(page))
+            })
+            .await
+            .expect("the collection should be read");
+            assert_eq!(asked, ["root -", "root 2", "f-1 -"], "each folder once, to its end");
+            assert_eq!(favorites.iter().map(|p| p.uuid.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+        }
+
+        #[tokio::test]
+        async fn a_folder_that_cannot_be_read_fails_the_whole_list() {
+            let result = TidalAppClient::collect_favorite_playlists(Some(42), |_, _| {
+                ready(Err(tidlers::error::TidalError::InvalidResponse("no".into())))
+            })
+            .await;
+            assert!(result.is_err());
+        }
+
         #[tokio::test]
         async fn short_pages_advance_by_returned_count_not_requested_limit() {
             let mut offsets = Vec::new();
@@ -3221,6 +3493,22 @@ mod tests {
             assert!(!message.contains("private-body"));
             assert!(!message.contains("do-not-log"));
             assert!(!message.contains("RequestClient"));
+        }
+
+        #[test]
+        fn an_unreadable_response_gives_its_reason_and_keeps_the_rest_out() {
+            use super::super::unreadable_reason;
+            // As tidlers words it.
+            let message = "failed to parse JSON response from https://example.invalid/v2/folders?token=do-not-log \
+                           (status 200 OK): missing field `type` (path: items[1].data.creator)\n\
+                           response body: {\"items\":[\"private-body\"]}";
+            assert_eq!(unreadable_reason(message), Some("missing field `type` (path: items[1].data.creator)"));
+            assert_eq!(unreadable_reason("something else"), None);
+            assert_eq!(unreadable_reason(""), None);
+
+            let error = tidlers::error::TidalError::InvalidResponse(message.to_string());
+            let shown = TidalAppClient::request_error("Favourite playlists", error).to_string();
+            assert_eq!(shown, "Request failed: Could not load Favourite playlists from TIDAL. Please try again");
         }
     }
 

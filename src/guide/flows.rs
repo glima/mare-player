@@ -483,10 +483,11 @@
 //!   A handle that is drawn is touched, so what is on screen is never the
 //!   one evicted.
 //!
-//! A playlist has no cover of its own: its picture is a 2×2 grid of its
-//! first tracks' covers, made once and kept in the database
+//! A playlist the user made has no cover of its own: its picture is a 2×2
+//! grid of its first tracks' covers, made once and kept in the database
 //! ([`AppModel::handle_generate_playlist_thumbnails`],
-//! [`make_grid_thumbnail`](crate::image_cache::make_grid_thumbnail)).
+//! [`make_grid_thumbnail`](crate::image_cache::make_grid_thumbnail)). A
+//! favourite playlist is someone else's and keeps the cover it came with.
 //!
 //! # Lyrics
 //!

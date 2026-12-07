@@ -123,7 +123,7 @@
 //!
 //! | For | Method on [`TidalAppClient`] | What TIDAL is asked |
 //! |---|---|---|
-//! | The playlists | [`get_user_playlists`](TidalAppClient::get_user_playlists) | The user's playlists |
+//! | The playlists | [`get_user_playlists`](TidalAppClient::get_user_playlists) | The playlists the user created; then their collection, folder by folder, for the ones they made favourites |
 //! | A playlist's entries | [`get_playlist_tracks`](TidalAppClient::get_playlist_tracks) | Its items, tracks and videos, to the end |
 //! | The favourite albums, tracks | [`get_user_favorite_albums`](TidalAppClient::get_user_favorite_albums), [`get_user_favorite_tracks`](TidalAppClient::get_user_favorite_tracks) | The collection, to the end, with when each was added |
 //! | The followed artists | [`get_followed_artists`](TidalAppClient::get_followed_artists) | The collection, by cursor |
@@ -140,7 +140,7 @@
 //! | The feed | [`get_feed`](TidalAppClient::get_feed) | `/v2/feed/activities`: new releases of followed artists |
 //! | To play a track | [`get_track_playback_url`](TidalAppClient::get_track_playback_url) | `playbackinfopostpaywall`, with the quality wanted |
 //! | To play a video | [`get_video_hls_url`](TidalAppClient::get_video_hls_url) | The video's playback info |
-//! | A heart, a follow | [`add_favorite_track`](TidalAppClient::add_favorite_track), [`add_favorite_album`](TidalAppClient::add_favorite_album), [`follow_artist`](TidalAppClient::follow_artist), and their opposites | The favourites of the kind, by id |
+//! | A heart, a follow | [`add_favorite_track`](TidalAppClient::add_favorite_track), [`add_favorite_album`](TidalAppClient::add_favorite_album), [`add_favorite_playlist`](TidalAppClient::add_favorite_playlist), [`follow_artist`](TidalAppClient::follow_artist), and their opposites | The favourites of the kind, by id |
 //! | Playlists changed | [`create_playlist`](TidalAppClient::create_playlist), [`add_to_playlist`](TidalAppClient::add_to_playlist), [`delete_playlist`](TidalAppClient::delete_playlist) | Create, append, delete |
 //! | Who is signed in | [`try_restore_session`](TidalAppClient::try_restore_session), [`fetch_and_set_profile_extras`](TidalAppClient::fetch_and_set_profile_extras) | The user; and the subscription and a profile picture, as far as they can be had |
 //! | A link opened by an MPRIS client | [`get_track_by_id`](TidalAppClient::get_track_by_id) | One track |
@@ -245,7 +245,8 @@
 //!   as many as TIDAL said there are. It advances by how many entries came
 //!   back, not by how many it asked for, so a short page in the middle does
 //!   not make it skip any.
-//! - **By cursor** (followed artists):
+//! - **By cursor** (followed artists, each folder of the collection that
+//!   holds the favourite playlists):
 //!   [`TidalAppClient::collect_cursor_pages`] follows each page's cursor to
 //!   the next. A page that returns the cursor it was fetched with would
 //!   loop for ever, so that is an error.

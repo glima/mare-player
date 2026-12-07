@@ -251,6 +251,11 @@ pub enum Message {
     ToggleFavorite(Track),
     /// Result of toggling favorite (track, is_now_favorite)
     FavoriteToggled(Result<(Track, bool), String>),
+    /// Make someone else's playlist a favourite, or stop it being one
+    /// (uuid, title)
+    ToggleFavoritePlaylist(String, String),
+    /// Result of toggling a playlist favourite (uuid, title, is_now_favorite)
+    FavoritePlaylistToggled(Result<(String, String, bool), String>),
     /// Toggle favorite status for an album
     ToggleFavoriteAlbum(Album),
     /// Result of toggling album favorite (album, is_now_favorite)

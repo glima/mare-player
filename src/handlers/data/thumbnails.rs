@@ -13,7 +13,9 @@ use crate::state::AppModel;
 use crate::tidal::models::Track;
 
 impl AppModel {
-    /// Generate 2×2 album-art grid thumbnails for every loaded playlist.
+    /// Generate 2×2 album-art grid thumbnails for every loaded playlist the
+    /// user created. A favourite is someone else's and keeps the cover it
+    /// was found with.
     ///
     /// For each playlist we fetch its first few tracks from the TIDAL API and
     /// composite the cover art of up to 4 distinct albums into a circular grid.
@@ -23,7 +25,7 @@ impl AppModel {
         let playlists: Vec<(String, u32)> = self
             .user_playlists
             .iter()
-            .filter(|p| !self.playlist_thumbnails.contains_key(&p.uuid))
+            .filter(|p| p.is_user_playlist && !self.playlist_thumbnails.contains_key(&p.uuid))
             .map(|p| (p.uuid.clone(), p.num_tracks + p.num_videos))
             .collect();
 

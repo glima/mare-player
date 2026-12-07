@@ -126,8 +126,10 @@
 //!
 //! # Playlists
 //!
-//! The list shows each playlist with a cover made of four of its covers.
-//! A playlist's page lists its tracks and music videos, in its order.
+//! The list holds the playlists the user made, each with a cover made of
+//! four of its covers, and the ones they made favourites, each with its own
+//! cover and its maker's name. A playlist's page lists its tracks and music
+//! videos, in its order.
 //!
 //! - **Adding.** The "+" in the now-playing bar or on a track's page opens
 //!   a picker: a form to make a new playlist, private unless made public,
@@ -135,6 +137,11 @@
 //!   takes the track. A track already in a playlist is not added twice.
 //! - **Deleting.** A playlist the user made can be deleted from its page,
 //!   after a confirmation.
+//! - **Favouriting.** Anyone else's playlist (found in a search, on an
+//!   Explore page, in the feed) has a heart on its page where the user's own
+//!   has the delete button. It puts the playlist in the list, dated by when
+//!   it was made a favourite, and takes it out again. A favourite cannot be
+//!   added to: the picker offers the user's own only.
 //!
 //! *Code:* [`AppModel::view_playlists`], [`AppModel::view_playlist_detail`],
 //! [`AppModel::view_add_to_playlist`],

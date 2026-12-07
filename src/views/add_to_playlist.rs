@@ -62,11 +62,12 @@ impl AppModel {
             .spacing(8);
         page = page.push(new_playlist);
 
-        // Existing playlists, minus the one the picker was opened from.
+        // The user's own playlists (a favourite is someone else's to add
+        // to), minus the one the picker was opened from.
         let offered: Vec<Element<'_, Message>> = self
             .user_playlists
             .iter()
-            .filter(|p| picker.exclude.as_deref() != Some(p.uuid.as_str()))
+            .filter(|p| p.is_user_playlist && picker.exclude.as_deref() != Some(p.uuid.as_str()))
             .map(|p| self.playlist_row(p, Message::AddToPlaylist(p.uuid.clone())))
             .collect();
         let existing: Element<'_, Message> = if !offered.is_empty() {
