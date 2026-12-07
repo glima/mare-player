@@ -221,10 +221,10 @@ tooltip-show-lyrics = Показати текст
 tooltip-show-credits = Показати авторів
 tooltip-back = Назад (правий клік: на головну)
 
-# Listening stats (counted from the local play history)
+# Listening stats (counted from the plays kept on this machine)
 stats = Статистика
 stats-since = Відтворюється тут з {$date}
-stats-hours = Години музики
+stats-hours = Години прослуховування
 stats-clock = Коли ви слухаєте
 stats-most-played = Найчастіше відтворювані
 stats-top-artists = Найбільш досліджені виконавці

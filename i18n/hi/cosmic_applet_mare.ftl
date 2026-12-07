@@ -217,10 +217,10 @@ tooltip-show-lyrics = बोल दिखाएं
 tooltip-show-credits = क्रेडिट दिखाएं
 tooltip-back = वापस (होम पर जाने के लिए दायाँ क्लिक करें)
 
-# Listening stats (counted from the local play history)
+# Listening stats (counted from the plays kept on this machine)
 stats = आँकड़े
 stats-since = {$date} से यहाँ चलाया गया
-stats-hours = संगीत के घंटे
+stats-hours = सुनने के घंटे
 stats-clock = आप कब सुनते हैं
 stats-most-played = सबसे ज़्यादा चलाए गए
 stats-top-artists = सबसे ज़्यादा खोजे गए कलाकार

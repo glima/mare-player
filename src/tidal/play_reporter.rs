@@ -51,10 +51,10 @@ pub struct InProgressPlay {
     pub last_position_s: f64,
     /// Total track duration in seconds (for the 50%-listened threshold).
     pub duration_s: f64,
-    /// When this listen's play was put in the local play log
-    /// ([`PlayHistory::record`](crate::tidal::play_history::PlayHistory::record)),
-    /// under which its length is filed when it ends. `None` for a listen
-    /// that is not in the log.
+    /// When this listen's play started, as the history has it
+    /// ([`PlayHistory::record`](crate::tidal::play_history::PlayHistory::record)):
+    /// with the track, the name of the play its length is written to when
+    /// it ends. `None` for a listen that is no play in the history.
     pub logged_at_ms: Option<i64>,
 }
 

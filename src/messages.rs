@@ -45,7 +45,9 @@ pub enum Message {
     /// that miss, which have no UI effect.
     Noop,
     /// Persisted play history finished loading from the cache database.
-    PlayHistoryLoaded(Vec<crate::tidal::play_history::HistoryEntry>, Vec<crate::tidal::play_history::Play>),
+    PlayHistoryLoaded(Vec<crate::tidal::play_history::HistoryEntry>),
+    /// The database has counted the stats the stats view asked for.
+    StatsLoaded(crate::cache::plays::PlayStats),
     /// Configuration was updated
     UpdateConfig(Config),
 

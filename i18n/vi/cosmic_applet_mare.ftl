@@ -211,10 +211,10 @@ tooltip-show-lyrics = Hiển thị lời bài hát
 tooltip-show-credits = Hiển thị thông tin ghi công
 tooltip-back = Quay lại (nhấn chuột phải để về trang chính)
 
-# Listening stats (counted from the local play history)
+# Listening stats (counted from the plays kept on this machine)
 stats = Thống kê
 stats-since = Phát tại đây từ {$date}
-stats-hours = Giờ nhạc
+stats-hours = Giờ đã nghe
 stats-clock = Bạn nghe khi nào
 stats-most-played = Phát nhiều nhất
 stats-top-artists = Nghệ sĩ được khám phá nhiều nhất

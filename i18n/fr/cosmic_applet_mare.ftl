@@ -220,10 +220,10 @@ tooltip-show-lyrics = Afficher les paroles
 tooltip-show-credits = Afficher les crédits
 tooltip-back = Retour (clic droit : accueil)
 
-# Listening stats (counted from the local play history)
+# Listening stats (counted from the plays kept on this machine)
 stats = Statistiques
 stats-since = Écouté ici depuis le {$date}
-stats-hours = Heures de musique
+stats-hours = Heures d’écoute
 stats-clock = Quand vous écoutez
 stats-most-played = Les plus écoutés
 stats-top-artists = Artistes les plus explorés

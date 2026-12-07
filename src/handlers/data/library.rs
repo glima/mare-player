@@ -774,7 +774,7 @@ impl AppModel {
                 self.user_favorite_tracks = tracks;
                 match self.view_state {
                     ViewState::FavoriteTracks => self.rebuild_favorites_track_list(),
-                    ViewState::Stats => self.rebuild_stats(),
+                    ViewState::Stats => self.refresh_forgotten_favorites(),
                     _ => {}
                 }
                 // Covers load lazily per visible row via get_or_request.

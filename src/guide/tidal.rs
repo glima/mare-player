@@ -307,9 +307,9 @@
 //!
 //! # What is not asked of TIDAL
 //!
-//! - **The play history.** TIDAL has no "what did I play" to read back, so
-//!   the history view is Maré's own record
-//!   ([`crate::tidal::play_history`]), kept in the cache database.
+//! - **The play history, and the stats.** TIDAL has no "what did I play"
+//!   to read back, so both are counted from Maré's own record of what was
+//!   played here ([`crate::cache::plays`]), kept in the cache database.
 //! - **A share link.** It is made, not fetched: the track's or album's
 //!   tidal.com address behind `song.link/`
 //!   ([`songlink_url`](crate::helpers::songlink_url)), which resolves it for

@@ -217,10 +217,10 @@ tooltip-show-lyrics = গানের কথা দেখান
 tooltip-show-credits = ক্রেডিট দেখান
 tooltip-back = পিছনে (হোমে যেতে ডান-ক্লিক করুন)
 
-# Listening stats (counted from the local play history)
+# Listening stats (counted from the plays kept on this machine)
 stats = পরিসংখ্যান
 stats-since = {$date} থেকে এখানে বাজানো হয়েছে
-stats-hours = সঙ্গীতের ঘণ্টা
+stats-hours = শোনার ঘণ্টা
 stats-clock = আপনি কখন শোনেন
 stats-most-played = সবচেয়ে বেশি বাজানো
 stats-top-artists = সবচেয়ে বেশি অন্বেষণ করা শিল্পী

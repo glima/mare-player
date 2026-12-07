@@ -587,10 +587,14 @@ pub struct AppModel {
     pub(crate) show_volume_popup: bool,
     /// Local play history (most-recently-played tracks, persisted to disk)
     pub(crate) play_history: PlayHistory,
-    /// What the stats view shows, counted from the play history and the
-    /// favourite tracks each time that view is opened or come back to
-    /// ([`AppModel::rebuild_stats`]).
-    pub(crate) listening_stats: ListeningStats,
+    /// What the stats view shows: counted by the database each time that
+    /// view is opened or come back to ([`AppModel::load_stats`]), with the
+    /// forgotten favourites added. `None` until the first answer.
+    pub(crate) listening_stats: Option<ListeningStats>,
+    /// The track the user last chose to play, by clicking it, until a play
+    /// starts: that play was picked if it is of this track, and brought by
+    /// the queue otherwise.
+    pub(crate) picked_track_id: Option<String>,
     /// The tracks of the active track-list view, rendered by
     /// [`AppModel::track_list`] (only the rows in view are built) and shared
     /// with `PlayTrackList`/`ShufflePlay` messages.

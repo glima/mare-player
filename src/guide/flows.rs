@@ -198,10 +198,10 @@
 //!    wanted, and [`AppModel::start_gst_audio`] starts a
 //!    [`MediaPlayer`]. What TIDAL said it served becomes the badge by the
 //!    visualizer ([`AppModel::now_playing_quality`]).
-//! 5. With the track playing: it is put at the head of the play history and
-//!    in the play log, both saved, a listen is opened for reporting, MPRIS
-//!    is told, the cover is asked for if it is not loaded, and a check
-//!    starts for whether the track has lyrics.
+//! 5. With the track playing: it is put at the head of the play history,
+//!    the play is written to the database, a listen is opened for
+//!    reporting, MPRIS is told, the cover is asked for if it is not loaded,
+//!    and a check starts for whether the track has lyrics.
 //! 6. [`AppModel::handle_preload_next_track`] resolves the track after it,
 //!    for the transition to be gapless.
 //!
@@ -533,21 +533,27 @@
 //! - Why the source matters, and what TIDAL does with it, is in
 //!   [`tidal`](crate::guide::tidal#what-is-reported-back).
 //!
-//! The play history is separate and local
-//! ([`PlayHistory::record`](crate::tidal::play_history::PlayHistory::record),
-//! [`AppModel::persist_play_history`]): every track or video that starts
-//! goes in, at once, however briefly it plays. A music video goes into the
-//! history but opens no listen: only tracks are reported.
+//! The plays are separate and local ([`AppModel::log_play_start`]): every
+//! track or video that starts is one, at once, however briefly it plays.
+//! A music video is a play but opens no listen: only tracks are reported.
 //!
-//! The play log is written at the same two moments. A start adds a play
-//! to it with the history's entry, and with the source of the queue if
-//! that is a container: the same source the listen is reported with, kept
-//! under names of the log's own
-//! ([`PlaybackSourceKind::log_name`](crate::tidal::models::PlaybackSourceKind::log_name)).
-//! The end of a listen, counted or not, files how long it lasted under
-//! that play ([`AppModel::finish_logged_play`]). A play with no listen to
-//! end it keeps no length: a video, or a track that was playing when the
-//! player quit.
+//! A play is written at two moments. Its start is written with what is
+//! known then: the time and the time zone, the source of the queue if that
+//! is a container (the same source the listen is reported with, kept under
+//! names of the database's own,
+//! [`PlaybackSourceKind::log_name`](crate::tidal::models::PlaybackSourceKind::log_name)),
+//! the quality TIDAL served, and whether the listener chose this very
+//! track or the queue brought it ([`AppModel::picked_track_id`]). The end
+//! of a listen, counted or not, writes how long it lasted to that play
+//! ([`AppModel::finish_logged_play`]). A play with no listen to end it
+//! keeps no length: a video, or a track that was playing when the player
+//! quit.
+//!
+//! The history the view shows is those plays' tracks, each once, the
+//! latest first. The model keeps that list in step as tracks start
+//! ([`PlayHistory::record`](crate::tidal::play_history::PlayHistory::record)),
+//! and reads it from the database when that opens
+//! ([`Db::get_history`](crate::cache::Db::get_history)).
 //!
 //! # A media key
 //!

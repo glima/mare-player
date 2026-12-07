@@ -220,10 +220,10 @@ tooltip-show-lyrics = Songtekst weergeven
 tooltip-show-credits = Credits weergeven
 tooltip-back = Terug (rechtsklik voor startscherm)
 
-# Listening stats (counted from the local play history)
+# Listening stats (counted from the plays kept on this machine)
 stats = Statistieken
 stats-since = Hier afgespeeld sinds {$date}
-stats-hours = Uren muziek
+stats-hours = Uren geluisterd
 stats-clock = Wanneer je luistert
 stats-most-played = Meest afgespeeld
 stats-top-artists = Meest verkende artiesten

@@ -211,10 +211,10 @@ tooltip-show-lyrics = 가사 표시
 tooltip-show-credits = 크레딧 표시
 tooltip-back = 뒤로 (오른쪽 클릭: 홈)
 
-# Listening stats (counted from the local play history)
+# Listening stats (counted from the plays kept on this machine)
 stats = 통계
 stats-since = {$date}부터 여기서 재생
-stats-hours = 음악 시간
+stats-hours = 청취 시간
 stats-clock = 듣는 시간대
 stats-most-played = 가장 많이 재생한 곡
 stats-top-artists = 가장 많이 탐색한 아티스트

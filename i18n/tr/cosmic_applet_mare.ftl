@@ -211,10 +211,10 @@ tooltip-show-lyrics = Şarkı sözlerini göster
 tooltip-show-credits = Katkıda bulunanları göster
 tooltip-back = Geri (ana ekran için sağ tıklayın)
 
-# Listening stats (counted from the local play history)
+# Listening stats (counted from the plays kept on this machine)
 stats = İstatistikler
 stats-since = {$date} tarihinden beri burada çalındı
-stats-hours = Müzik saati
+stats-hours = Dinleme saati
 stats-clock = Ne zaman dinliyorsunuz
 stats-most-played = En çok çalınanlar
 stats-top-artists = En çok keşfedilen sanatçılar

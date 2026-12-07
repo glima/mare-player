@@ -108,7 +108,8 @@ impl cosmic::Application for AppModel {
             tidal_client: Arc::new(Mutex::new(client)),
             user_profile: None,
             play_history,
-            listening_stats: Default::default(),
+            listening_stats: None,
+            picked_track_id: None,
             track_list_arc: Arc::from([]),
             history_filter_visible: false,
             history_filter_query: String::new(),
@@ -674,10 +675,7 @@ impl cosmic::Application for AppModel {
             Message::ShowSearch => self.handle_show_search(),
             Message::ShowSettings => self.handle_show_settings(),
             Message::ShowHistory => self.handle_show_history(),
-            Message::ShowStats => {
-                self.handle_show_stats();
-                Task::none()
-            }
+            Message::ShowStats => self.handle_show_stats(),
             Message::ToggleHistoryFilter => {
                 self.history_filter_visible = !self.history_filter_visible;
                 if self.history_filter_visible {
@@ -1008,16 +1006,10 @@ impl cosmic::Application for AppModel {
                         tracing::info!("cache database ready");
                         self.image_cache.set_db(db.clone());
                         self.cache_db = Some(db.clone());
-                        // Load persisted play history from the `play_history` table.
-                        return Task::perform(
-                            async move {
-                                (
-                                    crate::handlers::misc::load_play_history(&db).await,
-                                    crate::handlers::misc::load_play_log(&db).await,
-                                )
-                            },
-                            |(entries, plays)| cosmic::Action::App(Message::PlayHistoryLoaded(entries, plays)),
-                        );
+                        // Load the play history the database holds.
+                        return Task::perform(async move { crate::handlers::misc::load_play_history(&db).await }, |entries| {
+                            cosmic::Action::App(Message::PlayHistoryLoaded(entries))
+                        });
                     }
                     Err(e) => {
                         // Surface the failure instead of silently losing data.
@@ -1038,21 +1030,25 @@ impl cosmic::Application for AppModel {
             }
 
             // Persisted play history loaded from the cache database
-            Message::PlayHistoryLoaded(entries, plays) => {
-                // The play log only grows, so what was persisted goes before
-                // whatever was played in the brief window before the DB opened.
-                self.play_history.set_plays(plays);
+            Message::PlayHistoryLoaded(entries) => {
                 // Adopt the persisted history only if nothing has been recorded
                 // yet this session, so we never clobber an in-session play that
-                // happened during that window.
+                // happened during the brief window before the DB opened.
                 if self.play_history.is_empty() && !entries.is_empty() {
                     self.play_history.set_entries(entries);
                 }
+                // The database is open now: what waited for it can be shown.
                 match self.view_state {
-                    crate::state::ViewState::History => self.rebuild_history_track_list(),
-                    crate::state::ViewState::Stats => self.rebuild_stats(),
-                    _ => {}
+                    crate::state::ViewState::History => {
+                        self.rebuild_history_track_list();
+                        Task::none()
+                    }
+                    crate::state::ViewState::Stats => self.load_stats(),
+                    _ => Task::none(),
                 }
+            }
+            Message::StatsLoaded(rows) => {
+                self.handle_stats_loaded(rows);
                 Task::none()
             }
 

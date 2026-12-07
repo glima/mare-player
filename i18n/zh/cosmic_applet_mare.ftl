@@ -211,10 +211,10 @@ tooltip-show-lyrics = 显示歌词
 tooltip-show-credits = 显示制作人员
 tooltip-back = 返回（右键返回主页）
 
-# Listening stats (counted from the local play history)
+# Listening stats (counted from the plays kept on this machine)
 stats = 统计
 stats-since = 自 {$date} 起在此播放
-stats-hours = 音乐时长（小时）
+stats-hours = 收听时长（小时）
 stats-clock = 收听时段
 stats-most-played = 播放最多
 stats-top-artists = 探索最多的艺术家

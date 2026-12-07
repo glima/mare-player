@@ -12,6 +12,7 @@ use crate::config::{AudioQuality, Config, LogLevel};
 use crate::image_cache::{IMAGE_RENDER_MAX_PX, make_circular};
 use crate::messages::{Message, MprisStartResult};
 use crate::state::{AppModel, ViewState};
+use crate::tidal::models::Track;
 use crate::tidal::mpris::{
     LoopStatus, MprisCommand, MprisMetadata, MprisPlaybackStatus, MprisState, MprisTrackEntry, track_object_path,
 };
@@ -21,41 +22,98 @@ use cosmic::cosmic_config::CosmicConfigEntry;
 
 use cosmic::prelude::*;
 
-/// Load play history from the cache database's `play_history` table,
-/// most-recent first. Run when the database finishes opening.
+/// Load the play history from the cache database, most-recent first. Run
+/// when the database finishes opening.
 pub(crate) async fn load_play_history(db: &crate::cache::Db) -> Vec<crate::tidal::play_history::HistoryEntry> {
     use crate::tidal::play_history::HistoryEntry;
-    db.get_play_history().await.iter().filter_map(|b| serde_json::from_slice::<HistoryEntry>(b).ok()).collect()
+    let rows = db.get_history().await;
+    rows.into_iter().map(|(row, played_at_ms)| HistoryEntry { track: track_from_row(row), played_at_ms }).collect()
 }
 
-/// Load the play log from the cache database's `play_log` table, oldest
-/// first. Run with [`load_play_history`].
-pub(crate) async fn load_play_log(db: &crate::cache::Db) -> Vec<crate::tidal::play_history::Play> {
-    db.get_play_log().await.into_iter().map(play_from_log).collect()
-}
-
-/// A play as it is read back from the play log. A source of a kind this
-/// version does not know is read as none.
-fn play_from_log(row: crate::cache::LoggedPlay) -> crate::tidal::play_history::Play {
-    use crate::tidal::models::{PlaybackSource, PlaybackSourceKind};
-    let source = row.source.and_then(|source| {
-        let kind = PlaybackSourceKind::from_log_name(&source.kind)?;
-        Some(PlaybackSource { kind, id: source.id, display_name: source.name })
-    });
-    crate::tidal::play_history::Play {
-        track_id: row.track_id,
-        started_at_ms: row.started_at_ms,
-        listened_ms: row.listened_ms,
-        source,
+/// A track as the database keeps one that was played.
+pub(crate) fn track_row(track: &Track) -> crate::cache::plays::TrackRow {
+    crate::cache::plays::TrackRow {
+        id: track.id.clone(),
+        title: track.title.clone(),
+        duration_s: track.duration,
+        track_number: track.track_number,
+        artist_id: track.artist_id.clone(),
+        artist_name: track.artist_name.clone(),
+        album_id: track.album_id.clone(),
+        album_name: track.album_name.clone(),
+        cover_url: track.cover_url.clone(),
+        explicit: track.explicit,
+        audio_quality: track.audio_quality.clone(),
+        is_video: track.is_video,
     }
 }
 
-/// A play's source as the play log keeps it: the kind under its
-/// [`log_name`](crate::tidal::models::PlaybackSourceKind::log_name).
-fn source_for_log(play: &crate::tidal::play_history::Play) -> Option<crate::cache::PlaySource> {
-    let source = play.source.as_ref()?;
+/// A track read back from the database. When it was hearted is not kept
+/// there: that is the favourites' to say.
+pub(crate) fn track_from_row(row: crate::cache::plays::TrackRow) -> Track {
+    Track {
+        id: row.id,
+        title: row.title,
+        duration: row.duration_s,
+        track_number: row.track_number,
+        artist_name: row.artist_name,
+        artist_id: row.artist_id,
+        album_name: row.album_name,
+        album_id: row.album_id,
+        cover_url: row.cover_url,
+        explicit: row.explicit,
+        audio_quality: row.audio_quality,
+        is_video: row.is_video,
+        added_at: None,
+    }
+}
+
+/// A play's source as the database keeps it: the kind under its
+/// [`log_name`](crate::tidal::models::PlaybackSourceKind::log_name). `None`
+/// for a source that is no container (the favourites, the history, search).
+pub(crate) fn source_row(source: &crate::tidal::models::PlaybackSource) -> Option<crate::cache::plays::PlaySource> {
     let kind = source.kind.log_name()?.to_string();
-    Some(crate::cache::PlaySource { kind, id: source.id.clone(), name: source.display_name.clone() })
+    Some(crate::cache::plays::PlaySource { kind, id: source.id.clone(), name: source.display_name.clone() })
+}
+
+/// How much of each of the stats' lists the database is asked for.
+pub(crate) fn stats_limits() -> crate::cache::plays::StatsLimits {
+    use crate::tidal::play_stats::{DIVE_MIN_TRACKS, MOST_PLAYED_LIMIT, MOST_PLAYED_MIN, TOP_LIMIT};
+    crate::cache::plays::StatsLimits {
+        top: TOP_LIMIT,
+        dive_min_tracks: DIVE_MIN_TRACKS,
+        most_played: MOST_PLAYED_LIMIT,
+        most_played_min: MOST_PLAYED_MIN,
+    }
+}
+
+/// The stats as the view is given them: what the database counted, as the
+/// player's types. The forgotten favourites are not the database's to
+/// count, and are left empty.
+pub(crate) fn stats_from_rows(rows: crate::cache::plays::PlayStats) -> crate::tidal::play_stats::ListeningStats {
+    use crate::tidal::play_stats::{ArtistTally, Dive, ListeningStats, date_of_day};
+    let tally = |artist: crate::cache::plays::ArtistCount| ArtistTally {
+        artist_id: artist.artist_id,
+        name: artist.name,
+        cover_url: artist.cover_url,
+        tracks: artist.tracks,
+    };
+    ListeningStats {
+        tracks: rows.tracks,
+        artists: rows.artists,
+        albums: rows.albums,
+        listened_ms: rows.listened_ms,
+        since: rows.first_day.and_then(date_of_day),
+        by_hour: rows.by_hour,
+        most_played: rows.most_played.into_iter().map(track_from_row).collect(),
+        top_artists: rows.top_artists.into_iter().map(tally).collect(),
+        dives: rows
+            .dives
+            .into_iter()
+            .filter_map(|dive| Some(Dive { day: date_of_day(dive.day)?, artist: tally(dive.artist) }))
+            .collect(),
+        forgotten: std::sync::Arc::from([]),
+    }
 }
 
 /// How many image loads may be in flight at once.
@@ -170,48 +228,49 @@ impl AppModel {
         }
     }
 
-    /// Persist the most-recently-recorded play-history entry, and the play
-    /// that was logged with it (fire-and-forget).
+    /// A track or video has started, now: put it at the head of the
+    /// history and write the play.
+    pub(crate) fn log_play_start(&mut self, track: &Track) {
+        let now = chrono::Local::now();
+        self.log_play_start_at(track, now.timestamp_millis(), now.offset().local_minus_utc());
+    }
+
+    /// [`Self::log_play_start`], with the time it is and the time zone's
+    /// seconds east of UTC.
     ///
-    /// Call this straight after [`PlayHistory::record`](crate::tidal::play_history::PlayHistory::record),
-    /// which puts the new entry at the front. Upserts that single row into the
-    /// `play_history` table (dedup + move-to-front by track id) rather than
-    /// rewriting the whole history, and adds the play to `play_log`. A no-op
-    /// when the database isn't open yet, or when called outside a tokio
-    /// runtime.
-    pub(crate) fn persist_play_history(&self) {
+    /// The play is written with what is known of it as it starts: the
+    /// container the queue came from, the quality TIDAL served (which a
+    /// video has none of), and whether this very track was picked
+    /// ([`AppModel::picked_track_id`]). Writing is fire-and-forget, and a
+    /// no-op while the database is not open or outside a tokio runtime.
+    pub(crate) fn log_play_start_at(&mut self, track: &Track, started_at_ms: i64, utc_offset_s: i32) {
+        self.play_history.record(track, started_at_ms);
+        let picked = self.picked_track_id.take().is_some_and(|id| id == track.id);
+        let play = crate::cache::plays::PlayStart {
+            started_at_ms,
+            utc_offset_s,
+            source: self.playback_source.as_ref().and_then(source_row),
+            quality: self.now_playing_quality.as_ref().filter(|_| !track.is_video).map(|served| served.quality.clone()),
+            picked,
+        };
         let Some(db) = self.cache_db.clone() else {
             return;
         };
-        let Some(entry) = self.play_history.entries().first().cloned() else {
-            return;
-        };
-        let Some(bytes) = entry.to_json() else {
-            return;
-        };
-        let track_id = entry.track.id.clone();
-        let played_at_ms = entry.played_at_millis();
-        let play = self.play_history.plays().last().filter(|play| play.track_id == track_id).cloned();
+        let row = track_row(track);
         match tokio::runtime::Handle::try_current() {
             Ok(handle) => {
                 handle.spawn(async move {
-                    db.put_play_history(&track_id, played_at_ms, &bytes).await;
-                    if let Some(play) = play {
-                        db.put_play_start(&play.track_id, play.started_at_ms, source_for_log(&play).as_ref()).await;
-                    }
+                    db.put_play_start(&row, &play).await;
                 });
             }
-            Err(_) => tracing::debug!("no tokio runtime; play history not persisted"),
+            Err(_) => tracing::debug!("no tokio runtime; play not persisted"),
         }
     }
 
     /// The play of `track_id` that started at `started_at_ms` is over after
-    /// `listened_ms`: note it in the play log, and persist that
-    /// (fire-and-forget, as [`Self::persist_play_history`]).
-    pub(crate) fn finish_logged_play(&mut self, track_id: &str, started_at_ms: i64, listened_ms: i64) {
-        if !self.play_history.finish_play(track_id, started_at_ms, listened_ms) {
-            return;
-        }
+    /// `listened_ms`: write that (fire-and-forget, as
+    /// [`Self::log_play_start`]).
+    pub(crate) fn finish_logged_play(&self, track_id: &str, started_at_ms: i64, listened_ms: i64) {
         let Some(db) = self.cache_db.clone() else {
             return;
         };
@@ -226,7 +285,7 @@ impl AppModel {
         }
     }
 
-    /// Delete all persisted play history (fire-and-forget). Pairs with
+    /// Delete all persisted plays (fire-and-forget). Pairs with
     /// [`PlayHistory::clear`](crate::tidal::play_history::PlayHistory::clear).
     pub(crate) fn clear_persisted_play_history(&self) {
         let Some(db) = self.cache_db.clone() else {
@@ -235,7 +294,7 @@ impl AppModel {
         match tokio::runtime::Handle::try_current() {
             Ok(handle) => {
                 handle.spawn(async move {
-                    db.clear_play_history().await;
+                    db.clear_plays().await;
                 });
             }
             Err(_) => tracing::debug!("no tokio runtime; play history not cleared"),
@@ -781,42 +840,80 @@ impl AppModel {
 }
 
 #[cfg(test)]
-mod play_log_tests {
-    use super::{play_from_log, source_for_log};
-    use crate::cache::{LoggedPlay, PlaySource};
-    use crate::tidal::models::PlaybackSource;
-    use crate::tidal::play_history::Play;
+mod play_row_tests {
+    use super::{source_row, stats_from_rows, track_from_row, track_row};
+    use crate::cache::plays::{ArtistCount, DiveRow, PlaySource, PlayStats};
+    use crate::tidal::models::{PlaybackSource, Track};
 
-    fn play(source: Option<PlaybackSource>) -> Play {
-        Play { track_id: "a".into(), started_at_ms: 1, listened_ms: Some(2), source }
-    }
-
-    fn row(source: Option<PlaySource>) -> LoggedPlay {
-        LoggedPlay { started_at_ms: 1, track_id: "a".into(), listened_ms: Some(2), source }
+    #[test]
+    fn a_track_reads_back_from_the_database_as_it_was_written_but_for_its_heart() {
+        let track = Track {
+            id: "1".into(),
+            title: "Halleluhwah".into(),
+            duration: 1_112,
+            track_number: 4,
+            artist_name: "Can".into(),
+            artist_id: Some("9".into()),
+            album_name: Some("Tago Mago".into()),
+            album_id: Some("77".into()),
+            cover_url: Some("https://covers.example/77.jpg".into()),
+            explicit: true,
+            audio_quality: Some("HI_RES_LOSSLESS".into()),
+            is_video: true,
+            added_at: Some(5),
+        };
+        let back = track_from_row(track_row(&track));
+        let unhearted = Track { added_at: None, ..track };
+        assert_eq!(serde_json::to_value(&back).ok(), serde_json::to_value(&unhearted).ok());
+        assert!(serde_json::to_value(&back).is_ok());
     }
 
     #[test]
-    fn a_play_reads_back_from_the_log_as_it_was_written_whatever_it_was_from() {
-        let sources = [
-            None,
-            Some(PlaybackSource::album("1", "An album")),
-            Some(PlaybackSource::playlist("2", "A playlist")),
-            Some(PlaybackSource::mix("3", "A mix")),
-            Some(PlaybackSource::artist("4", "An artist")),
-            Some(PlaybackSource::track_radio("5", "A radio")),
-        ];
-        for source in sources {
-            let play = play(source);
-            assert_eq!(play_from_log(row(source_for_log(&play))), play);
-        }
-        // The names on disk are the log's own, and stay as they are.
-        let album = source_for_log(&play(Some(PlaybackSource::album("1", "An album"))));
-        assert_eq!(album, Some(PlaySource { kind: "album".into(), id: "1".into(), name: "An album".into() }));
+    fn a_container_is_kept_under_the_logs_own_name_and_a_label_is_not_kept() {
+        let kept = |source: PlaybackSource| source_row(&source).map(|row| (row.kind, row.id, row.name));
+        let row = |kind: &str, id: &str, name: &str| Some((kind.to_string(), id.to_string(), name.to_string()));
+        assert_eq!(kept(PlaybackSource::album("1", "An album")), row("album", "1", "An album"));
+        assert_eq!(kept(PlaybackSource::playlist("2", "A playlist")), row("playlist", "2", "A playlist"));
+        assert_eq!(kept(PlaybackSource::mix("3", "A mix")), row("mix", "3", "A mix"));
+        assert_eq!(kept(PlaybackSource::artist("4", "An artist")), row("artist", "4", "An artist"));
+        assert_eq!(kept(PlaybackSource::track_radio("5", "A radio")), row("track_radio", "5", "A radio"));
+        // The favourites, the history, search: a label, not a container.
+        assert_eq!(kept(PlaybackSource::ad_hoc("Favorites")), None);
+        assert_eq!(kept(PlaybackSource::track("9", "A track")), None);
+        assert_eq!(
+            source_row(&PlaybackSource::album("1", "An album")),
+            Some(PlaySource { kind: "album".into(), id: "1".into(), name: "An album".into() })
+        );
     }
 
     #[test]
-    fn a_source_of_an_unknown_kind_is_read_as_none() {
-        let later = PlaySource { kind: "hologram".into(), id: "1".into(), name: "Later".into() };
-        assert_eq!(play_from_log(row(Some(later))), play(None));
+    fn the_databases_counts_become_the_views_stats() {
+        let artist = |tracks| ArtistCount { artist_id: "9".into(), name: "Can".into(), cover_url: None, tracks };
+        let rows = PlayStats {
+            tracks: 3,
+            artists: 2,
+            albums: 1,
+            listened_ms: 7_200_000,
+            first_day: Some(20_794),
+            by_hour: [1; 24],
+            most_played: vec![crate::cache::plays::TrackRow { id: "1".into(), title: "T".into(), ..Default::default() }],
+            top_artists: vec![artist(3)],
+            // A day no calendar has is left out, not shown as another.
+            dives: vec![DiveRow { day: 20_793, artist: artist(5) }, DiveRow { day: i64::MAX, artist: artist(6) }],
+        };
+        let stats = stats_from_rows(rows);
+        assert_eq!((stats.tracks, stats.artists, stats.albums, stats.hours()), (3, 2, 1, 2));
+        assert_eq!(stats.since, "2026-12-07".parse().ok());
+        assert_eq!(stats.by_hour, [1; 24]);
+        assert_eq!(stats.most_played.iter().map(|track| track.id.as_str()).collect::<Vec<_>>(), ["1"]);
+        assert_eq!(
+            stats.top_artists.iter().map(|artist| (artist.name.as_str(), artist.tracks)).collect::<Vec<_>>(),
+            [("Can", 3)]
+        );
+        assert_eq!(
+            stats.dives.iter().map(|dive| (dive.day.to_string(), dive.artist.tracks)).collect::<Vec<_>>(),
+            [("2026-12-06".to_string(), 5)]
+        );
+        assert!(stats.forgotten.is_empty(), "not the database's to say");
     }
 }

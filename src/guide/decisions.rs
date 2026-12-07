@@ -12,7 +12,7 @@
 //! 1. [The rules, at a glance](#the-rules-at-a-glance)
 //! 2. [One place changes the model](#one-place-changes-the-model)
 //! 3. [The cache first, TIDAL after](#the-cache-first-tidal-after)
-//! 4. [Everything cached can be lost, but the history](#everything-cached-can-be-lost-but-the-history)
+//! 4. [The database can be lost, and has no migrations](#the-database-can-be-lost-and-has-no-migrations)
 //! 5. [Music is not written to disk](#music-is-not-written-to-disk)
 //! 6. [The session is in the keyring, and in no log](#the-session-is-in-the-keyring-and-in-no-log)
 //! 7. [An answer is judged against what is wanted now](#an-answer-is-judged-against-what-is-wanted-now)
@@ -41,7 +41,7 @@
 //!       A late answer is dropped
 //!     What is kept
 //!       The cache first and TIDAL after
-//!       The cache can be lost but not the history
+//!       The database can be lost and is never migrated
 //!       No music on disk
 //!     What is told
 //!       The session in the keyring only
@@ -64,7 +64,7 @@
 //! | A handler does not wait | It returns a `Task`; the result is a [`Message`] |
 //! | The UI thread never takes the client's lock | A view reads the model ([`AppModel::user_profile`]); a handler returns a task ([`AppModel::finalize_and_report_play_session`]) |
 //! | A view paints from the cache, then from TIDAL | [`AppModel::read_view_cache`], [`cache_put`](crate::handlers::view_cache::cache_put) |
-//! | The cache can be thrown away, the play history cannot | [`SCHEMA_VERSION`](crate::cache::SCHEMA_VERSION), [`Db::init_schema`](crate::cache::Db::init_schema) |
+//! | The database can be thrown away, and a changed schema starts it afresh | [`schema_version`](crate::cache::schema_version), [`Db::init_schema`](crate::cache::Db::init_schema) |
 //! | No music on disk | [`PlaybackUrl::as_url`] |
 //! | The session is in the keyring only; no token in a log | [`AuthManager`](crate::tidal::auth::AuthManager); `Display` for [`PlaybackUrl`]; [`TidalAppClient::request_error`] |
 //! | Pictures over `https://` only | [`ImageCache::is_fetchable`](crate::image_cache::ImageCache::is_fetchable) |
@@ -108,13 +108,12 @@
 //! - **The cache is written only with what TIDAL said**, by the task that
 //!   asked, so a view painted from the cache does not write the cache.
 //!
-//! # Everything cached can be lost, but the history
+//! # The database can be lost, and has no migrations
 //!
 //! ```mermaid
 //! flowchart LR
-//!     subgraph gone["Gone for good if deleted"]
-//!         history[("play_history")]
-//!         log[("play_log")]
+//!     subgraph gone["Gone for good if the database is"]
+//!         plays[("track, play")]
 //!     end
 //!     subgraph back["Comes back by itself"]
 //!         views[("view_cache")]
@@ -128,21 +127,26 @@
 //!     tidal --> images
 //!     user(["The user"]) --> session
 //!     user --> config
-//!     plays(["What was played here"]) --> history
-//!     plays --> log
+//!     played(["What was played here"]) --> plays
 //! ```
 //!
-//! The database is a cache, and is treated as one: when its layout changes
-//! ([`SCHEMA_VERSION`](crate::cache::SCHEMA_VERSION)) the cached tables are
-//! dropped and made again, with no migration to write or get wrong, and a
-//! database that cannot be opened costs a slower start, not data. That also
-//! takes the risk out of building on a young database engine.
+//! The database is one file with one rule: it holds the schema this
+//! version of the player makes, or it is emptied and made anew. There are
+//! no migrations. The schema is a list of statements
+//! ([`crate::cache`]), a database is stamped with a number made from them
+//! ([`schema_version`](crate::cache::schema_version)), and one with another
+//! stamp has every table dropped at the next start
+//! ([`Db::init_schema`](crate::cache::Db::init_schema)). Nothing has to be
+//! remembered when the schema changes, and a database that cannot be opened
+//! costs a slower start. That also takes the risk out of building on a
+//! young database engine.
 //!
-//! The play history and the play log are the exception, because TIDAL
-//! offers nothing to rebuild them from. Their tables are never in the list
-//! of what is dropped, and are created with `IF NOT EXISTS` outside the
-//! versioning. A table added later that cannot be rebuilt must be made the
-//! same way.
+//! What it costs is the plays. The views and the covers come back from
+//! TIDAL by themselves, but TIDAL has nothing to give the history and the
+//! stats back from, so a change to the schema ends them and they begin
+//! again. This was chosen over keeping them: a migration is code that runs
+//! once, on data no test has. So the schema is changed seldom, and several
+//! things at once when it is.
 //!
 //! Because every operation shares one connection
 //! ([`Db`](crate::cache::Db)), each stays cheap: the size of a table is

@@ -2,8 +2,8 @@
 
 //! Listening stats view for Maré Player.
 //!
-//! Draws [`AppModel::listening_stats`], which a handler counted from the
-//! local play history ([`crate::tidal::play_stats`]): the totals, a chart
+//! Draws [`AppModel::listening_stats`], which the database counted from
+//! the plays it keeps ([`crate::tidal::play_stats`]): the totals, a chart
 //! of the hours of the day, the tracks played most, the artists most
 //! explored, the days spent on one artist, and the favourite tracks not
 //! played here for a while. The artists open their pages and the tracks
@@ -117,8 +117,6 @@ impl AppModel {
 
     /// Render the listening stats view.
     pub fn view_stats(&self) -> Element<'_, Message> {
-        let stats = &self.listening_stats;
-
         let header = widget::Row::new()
             .push(back_button(Message::ShowMain))
             .push(text(fl!("stats")).size(18))
@@ -126,6 +124,11 @@ impl AppModel {
             .align_y(Alignment::Center);
         let page = widget::Column::new().spacing(12).padding(12).width(Length::Fill).push(header);
 
+        // Counted by the database when the view was opened: until the first
+        // answer there is nothing to say, not "nothing played".
+        let Some(stats) = &self.listening_stats else {
+            return page.push(text(fl!("loading")).size(14)).into();
+        };
         if stats.is_empty() {
             return page.push(text(fl!("no-history")).size(14)).into();
         }
@@ -138,9 +141,9 @@ impl AppModel {
         }
         sections = sections.push(
             widget::Row::new()
-                .push(total(stats.tracks as u64, fl!("tracks")))
-                .push(total(stats.artists as u64, fl!("artists")))
-                .push(total(stats.albums as u64, fl!("albums")))
+                .push(total(stats.tracks, fl!("tracks")))
+                .push(total(stats.artists, fl!("artists")))
+                .push(total(stats.albums, fl!("albums")))
                 .push(total(stats.hours(), fl!("stats-hours")))
                 .spacing(8)
                 .padding([8, 0])
@@ -214,11 +217,14 @@ impl AppModel {
 #[cfg(all(test, not(feature = "wgpu")))]
 mod tests {
     use super::FORGOTTEN_ROWS;
+    use crate::cache::Db;
+    use crate::cache::plays::PlayStart;
     use crate::fl;
+    use crate::handlers::misc::{stats_limits, track_row};
     use crate::messages::Message;
-    use crate::state::AppModel;
+    use crate::state::{AppModel, ViewState};
     use crate::tidal::models::Track;
-    use crate::tidal::play_history::HistoryEntry;
+    use crate::tidal::play_stats::ListeningStats;
     use crate::views::components::LIST_SCROLL_ID;
     use cosmic::Application;
     use cosmic::iced::core::widget::operation::scrollable::scroll_to;
@@ -227,28 +233,45 @@ mod tests {
 
     const SIZE: Size = Size::new(380.0, 560.0);
 
-    /// Six tracks of one artist played in a day, and `favourites` hearted
+    fn played(n: usize) -> Track {
+        Track {
+            id: format!("played-{n}"),
+            artist_name: "Can".into(),
+            artist_id: Some("can".into()),
+            duration: 200,
+            ..Default::default()
+        }
+    }
+
+    /// A model with the stats view open on a database in which six tracks
+    /// of one artist were played in a day, and with `favourites` hearted
     /// tracks that were never played.
-    fn app(favourites: usize) -> AppModel {
+    async fn app(favourites: usize) -> (AppModel, Db) {
         let (mut app, startup) = AppModel::init(cosmic::Core::default(), ());
         drop(startup);
-        let played = (0..6)
-            .map(|n| HistoryEntry {
-                track: Track {
-                    id: format!("played-{n}"),
-                    artist_name: "Can".into(),
-                    artist_id: Some("can".into()),
-                    duration: 200,
-                    ..Default::default()
-                },
-                played_at: "2026-12-01T10:00:00Z".into(),
-            })
-            .collect();
-        app.play_history.set_entries(played);
+        let Ok(db) = Db::open(std::path::Path::new(":memory:")).await else {
+            panic!("no database");
+        };
+        for n in 0..6 {
+            play(&db, n, 1_000 + n as i64).await;
+        }
         app.user_favorite_tracks =
             (0..favourites).map(|n| Track { id: format!("fav-{n}"), duration: 200, ..Default::default() }).collect();
-        app.handle_show_stats();
-        app
+        app.view_state = ViewState::Stats;
+        recount(&mut app, &db).await;
+        (app, db)
+    }
+
+    /// A play of the `n`th track, heard to its end.
+    async fn play(db: &Db, n: usize, started_at_ms: i64) {
+        db.put_play_start(&track_row(&played(n)), &PlayStart { started_at_ms, ..PlayStart::default() }).await;
+        db.put_play_length(&played(n).id, started_at_ms, 200_000).await;
+    }
+
+    /// What opening the view does: the database counts, and its answer is
+    /// handled.
+    async fn recount(app: &mut AppModel, db: &Db) {
+        app.handle_stats_loaded(db.play_stats(stats_limits()).await);
     }
 
     /// What clicks down the page at `x` say, the page scrolled a screen at a
@@ -284,7 +307,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_artists_open_their_pages_and_the_forgotten_favourites_play() {
-        let app = app(FORGOTTEN_ROWS + 5);
+        let (app, _db) = app(FORGOTTEN_ROWS + 5).await;
         let mut artists = Vec::new();
         let mut rows = Vec::new();
         for message in presses_down(&app, 120.0) {
@@ -320,18 +343,14 @@ mod tests {
 
     #[tokio::test]
     async fn the_most_played_are_listed_once_a_track_was_played_twice_and_play() {
-        use crate::tidal::play_history::Play;
-        let mut app = app(0);
-        let play = |started_at_ms| Play { track_id: "played-3".into(), started_at_ms, listened_ms: None, source: None };
-        app.play_history.set_plays(vec![play(1)]);
-        app.handle_show_stats();
+        let (mut app, db) = app(0).await;
         assert!(
             presses_down(&app, 120.0).iter().all(|message| matches!(message, Message::ShowArtistDetail(_))),
             "once is no ranking"
         );
 
-        app.play_history.set_plays(vec![play(2)]);
-        app.handle_show_stats();
+        play(&db, 3, 9_000).await;
+        recount(&mut app, &db).await;
         let played: Vec<(Vec<String>, usize, Option<String>)> = presses_down(&app, 120.0)
             .into_iter()
             .filter_map(|message| match message {
@@ -346,16 +365,20 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn with_nothing_forgotten_or_nothing_played_those_rows_are_not_there() {
-        let nothing_forgotten = app(0);
+    async fn with_nothing_forgotten_nothing_played_or_nothing_counted_yet_those_rows_are_not_there() {
+        let (mut nothing_forgotten, _db) = app(0).await;
         assert!(presses_down(&nothing_forgotten, 120.0).iter().all(|message| matches!(message, Message::ShowArtistDetail(_))));
         assert!(presses_down(&nothing_forgotten, 350.0).iter().all(|message| matches!(message, Message::ShowArtistDetail(_))));
 
         // Favourites alone are not stats: the page says there is no history.
-        let mut unplayed = app(3);
-        unplayed.play_history.clear();
-        unplayed.handle_show_stats();
-        assert!(unplayed.listening_stats.is_empty());
+        let (mut unplayed, db) = app(3).await;
+        db.clear_plays().await;
+        recount(&mut unplayed, &db).await;
+        assert!(unplayed.listening_stats.as_ref().is_some_and(ListeningStats::is_empty));
         assert!(presses_down(&unplayed, 120.0).is_empty());
+
+        // And before the database has answered, the page only says it waits.
+        nothing_forgotten.listening_stats = None;
+        assert!(presses_down(&nothing_forgotten, 120.0).is_empty());
     }
 }
