@@ -4,9 +4,10 @@
 //!
 //! Draws [`AppModel::listening_stats`], which a handler counted from the
 //! local play history ([`crate::tidal::play_stats`]): the totals, a chart
-//! of the hours of the day, the artists most explored, the days spent on
-//! one artist, and the favourite tracks not played here for a while. The
-//! artists open their pages and the favourites play.
+//! of the hours of the day, the tracks played most, the artists most
+//! explored, the days spent on one artist, and the favourite tracks not
+//! played here for a while. The artists open their pages and the tracks
+//! play.
 //!
 //! Every section is short (a handful of rows), so the page is an ordinary
 //! scrolled column. The list of forgotten favourites can be long, and is
@@ -149,6 +150,19 @@ impl AppModel {
         // --- when ---
         if stats.peak_hour().is_some() {
             sections = sections.push(heading(fl!("stats-clock"))).push(hours_chart(stats));
+        }
+
+        // --- what, most often ---
+        if !stats.most_played.is_empty() {
+            sections = sections.push(heading(fl!("stats-most-played")));
+            let opts = TrackRowOptions {
+                tracks: Arc::clone(&stats.most_played),
+                source: Some(PlaybackSource::ad_hoc(fl!("stats-most-played"))),
+                ..self.track_row_options()
+            };
+            for (index, track) in stats.most_played.iter().enumerate() {
+                sections = sections.push(build_track_row(&self.loaded_images, track, index, &opts));
+            }
         }
 
         // --- whom ---
@@ -302,6 +316,33 @@ mod tests {
             .collect();
         assert!(!shuffled.is_empty());
         assert!(shuffled.iter().all(|queued| *queued == FORGOTTEN_ROWS + 5));
+    }
+
+    #[tokio::test]
+    async fn the_most_played_are_listed_once_a_track_was_played_twice_and_play() {
+        use crate::tidal::play_history::Play;
+        let mut app = app(0);
+        let play = |started_at_ms| Play { track_id: "played-3".into(), started_at_ms, listened_ms: None };
+        app.play_history.set_plays(vec![play(1)]);
+        app.handle_show_stats();
+        assert!(
+            presses_down(&app, 120.0).iter().all(|message| matches!(message, Message::ShowArtistDetail(_))),
+            "once is no ranking"
+        );
+
+        app.play_history.set_plays(vec![play(2)]);
+        app.handle_show_stats();
+        let played: Vec<(Vec<String>, usize, Option<String>)> = presses_down(&app, 120.0)
+            .into_iter()
+            .filter_map(|message| match message {
+                Message::PlayTrackList(tracks, index, source) => {
+                    Some((tracks.iter().map(|track| track.id.clone()).collect(), index, source.map(|source| source.display_name)))
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(!played.is_empty());
+        assert!(played.iter().all(|row| *row == (vec!["played-3".to_string()], 0, Some(fl!("stats-most-played")))));
     }
 
     #[tokio::test]

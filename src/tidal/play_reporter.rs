@@ -51,6 +51,19 @@ pub struct InProgressPlay {
     pub last_position_s: f64,
     /// Total track duration in seconds (for the 50%-listened threshold).
     pub duration_s: f64,
+    /// When this listen's play was put in the local play log
+    /// ([`PlayHistory::record`](crate::tidal::play_history::PlayHistory::record)),
+    /// under which its length is filed when it ends. `None` for a listen
+    /// that is not in the log.
+    pub logged_at_ms: Option<i64>,
+}
+
+/// Whether a listen of `listened_s` seconds to a track `duration_s` long
+/// counts as a play: 30 seconds, or half the track, whichever comes first.
+/// Matches the threshold Spotify and Apple Music use — short skips don't
+/// generate spurious plays.
+pub fn listen_counts(listened_s: f64, duration_s: f64) -> bool {
+    listened_s >= 30.0 || (duration_s > 0.0 && listened_s >= duration_s / 2.0)
 }
 
 impl InProgressPlay {
@@ -73,7 +86,14 @@ impl InProgressPlay {
             start_position_s,
             last_position_s: start_position_s,
             duration_s,
+            logged_at_ms: None,
         }
+    }
+
+    /// How much of the track was heard in this listen, in seconds: from
+    /// where it began to the furthest position seen.
+    pub fn listened_s(&self) -> f64 {
+        (self.last_position_s - self.start_position_s).max(0.0)
     }
 
     /// Bump `last_position_s` to `pos_s` if it's higher than the current
@@ -84,12 +104,9 @@ impl InProgressPlay {
         }
     }
 
-    /// True if the listen exceeded 30 seconds OR 50% of the track
-    /// duration, whichever comes first.  Matches the threshold Spotify
-    /// and Apple Music use — short skips don't generate spurious plays.
+    /// True if the listen counts as a play ([`listen_counts`]).
     pub fn meets_threshold(&self) -> bool {
-        let listened = (self.last_position_s - self.start_position_s).max(0.0);
-        listened >= 30.0 || (self.duration_s > 0.0 && listened >= self.duration_s / 2.0)
+        listen_counts(self.listened_s(), self.duration_s)
     }
 
     /// Consume `self` and produce the finished listen, ending now.

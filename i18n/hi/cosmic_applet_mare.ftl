@@ -222,6 +222,7 @@ stats = आँकड़े
 stats-since = {$date} से यहाँ चलाया गया
 stats-hours = संगीत के घंटे
 stats-clock = आप कब सुनते हैं
+stats-most-played = सबसे ज़्यादा चलाए गए
 stats-top-artists = सबसे ज़्यादा खोजे गए कलाकार
 stats-dives = सबसे गहरे गोते
 stats-forgotten = भूले हुए पसंदीदा

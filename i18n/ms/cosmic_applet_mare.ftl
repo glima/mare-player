@@ -216,6 +216,7 @@ stats = Statistik
 stats-since = Dimainkan di sini sejak {$date}
 stats-hours = Jam muzik
 stats-clock = Bila anda mendengar
+stats-most-played = Paling kerap dimainkan
 stats-top-artists = Artis paling banyak diterokai
 stats-dives = Selaman paling dalam
 stats-forgotten = Kegemaran yang dilupakan

@@ -9,8 +9,10 @@
 //!   (stale-while-revalidate);
 //! * **image cache** — artwork blobs (replacing the on-disk image partition);
 //! * **play history** — one row per played track (dedup + move-to-front by
-//!   track id, ordered by play time); the only *non-disposable* table, since
-//!   TIDAL exposes no "recently played" endpoint to rebuild it from.
+//!   track id, ordered by play time), and the **play log** — one row per
+//!   play, never rewritten but to add how long it lasted. These two are the
+//!   *non-disposable* tables, since TIDAL exposes no "recently played"
+//!   endpoint to rebuild them from.
 //!
 //! Songs and videos are deliberately **not** stored here: GStreamer streams
 //! them straight from TIDAL, and nothing is written to disk for playback.
@@ -37,10 +39,11 @@
 //! beta database engine — a corrupt or incompatible file just triggers a cold
 //! refetch, never data loss.
 //!
-//! The lone exception is `play_history`: it has no server-side source, so it is
-//! never in the drop list and must survive schema bumps. New non-disposable
-//! tables are added with `CREATE TABLE IF NOT EXISTS` (no version bump) and any
-//! data reshaping is done with an explicit one-time migration.
+//! The exceptions are `play_history` and `play_log`: they have no server-side
+//! source, so they are never in the drop list and survive schema bumps. New
+//! non-disposable tables are added with `CREATE TABLE IF NOT EXISTS` (no
+//! version bump) and any data reshaping is done with an explicit one-time
+//! migration.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -57,8 +60,8 @@ pub(crate) const SCHEMA_VERSION: i64 = 1;
 const UNKNOWN_TOTAL: i64 = -1;
 
 /// A cache table kept under a byte budget by evicting its
-/// least-recently-accessed rows. (`play_history` has no budget: it is the one
-/// non-disposable table.)
+/// least-recently-accessed rows. (`play_history` and `play_log` have no
+/// budget: they are the non-disposable tables.)
 #[derive(Clone, Copy)]
 enum Evicted {
     /// The `image` table: covers, by URL.
@@ -153,7 +156,7 @@ impl Db {
 
     /// Create the tables. If the database was written with another
     /// [`SCHEMA_VERSION`], the cached tables are dropped first and made anew;
-    /// `play_history` is never among them.
+    /// `play_history` and `play_log` are never among them.
     async fn init_schema(&self) -> turso::Result<()> {
         let conn = self.conn.lock().await;
 
@@ -166,8 +169,9 @@ impl Db {
         }
 
         if ver != SCHEMA_VERSION {
-            // `play_history` is intentionally absent: it has no server-side
-            // source and must never be dropped on a schema bump.
+            // `play_history` and `play_log` are intentionally absent: they
+            // have no server-side source and must never be dropped on a
+            // schema bump.
             for t in ["view_cache", "image"] {
                 let _ = conn.execute(&format!("DROP TABLE IF EXISTS {t}"), ()).await;
             }
@@ -215,6 +219,21 @@ impl Db {
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_play_history_played_at
                 ON play_history (played_at DESC)",
+            (),
+        )
+        .await?;
+        // Non-disposable too: one row per play, where `play_history` keeps
+        // only the latest of each track. `started_at` is epoch millis, and
+        // `listened_ms` is NULL until the play ends, and for good if it was
+        // not seen to (a video, or the player quit while it played).
+        // Created unconditionally, as `play_history` is.
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS play_log (
+                started_at  INTEGER NOT NULL,
+                track_id    TEXT NOT NULL,
+                listened_ms INTEGER,
+                PRIMARY KEY (started_at, track_id)
+            )",
             (),
         )
         .await?;
@@ -341,12 +360,73 @@ impl Db {
         }
     }
 
-    /// Delete all play-history rows.
+    /// Delete all play-history rows, and the play log with them: clearing
+    /// the history forgets what was played, not only the list of it.
     pub async fn clear_play_history(&self) {
         let conn = self.conn.lock().await;
-        if let Err(e) = conn.execute("DELETE FROM play_history", ()).await {
-            tracing::warn!("cache clear_play_history failed: {e}");
+        for table in ["play_history", "play_log"] {
+            if let Err(e) = conn.execute(&format!("DELETE FROM {table}"), ()).await {
+                tracing::warn!("cache clear_play_history failed on {table}: {e}");
+            }
         }
+    }
+
+    // ── play log ────────────────────────────────────────────────────────
+
+    /// Add a play of `track_id` that started at `started_at_ms` to the play
+    /// log, its length not yet known. A play already there is left as it is,
+    /// so this and [`Self::put_play_length`] may arrive in either order.
+    pub async fn put_play_start(&self, track_id: &str, started_at_ms: i64) {
+        let conn = self.conn.lock().await;
+        let res = conn
+            .execute(
+                "INSERT INTO play_log (started_at, track_id) VALUES (?1, ?2)
+                 ON CONFLICT(started_at, track_id) DO NOTHING",
+                (started_at_ms, track_id),
+            )
+            .await;
+        if let Err(e) = res {
+            tracing::warn!("cache put_play_start failed: {e}");
+        }
+    }
+
+    /// Note that the play of `track_id` that started at `started_at_ms`
+    /// lasted `listened_ms`.
+    pub async fn put_play_length(&self, track_id: &str, started_at_ms: i64, listened_ms: i64) {
+        let conn = self.conn.lock().await;
+        let res = conn
+            .execute(
+                "INSERT INTO play_log (started_at, track_id, listened_ms) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(started_at, track_id) DO UPDATE SET listened_ms = excluded.listened_ms",
+                (started_at_ms, track_id, listened_ms),
+            )
+            .await;
+        if let Err(e) = res {
+            tracing::warn!("cache put_play_length failed: {e}");
+        }
+    }
+
+    /// Load the play log, oldest first: when each play started, of which
+    /// track, and how long it lasted if that is known.
+    pub async fn get_play_log(&self) -> Vec<(i64, String, Option<i64>)> {
+        let conn = self.conn.lock().await;
+        let mut out = Vec::new();
+        let mut rows = match conn.query("SELECT started_at, track_id, listened_ms FROM play_log ORDER BY started_at", ()).await {
+            Ok(rows) => rows,
+            Err(e) => {
+                tracing::warn!("cache get_play_log failed: {e}");
+                return out;
+            }
+        };
+        while let Ok(Some(row)) = rows.next().await {
+            let started_at = row.get_value(0).ok().and_then(|v| v.as_integer().copied());
+            let track_id = row.get_value(1).ok().and_then(|v| v.as_text().cloned());
+            let listened = row.get_value(2).ok().and_then(|v| v.as_integer().copied());
+            if let (Some(started_at), Some(track_id)) = (started_at, track_id) {
+                out.push((started_at, track_id, listened));
+            }
+        }
+        out
     }
 
     // ── eviction ────────────────────────────────────────────────────────
@@ -526,5 +606,44 @@ mod tests {
         db.put_play_history("b", 200, b"entry-b").await;
         db.clear_play_history().await;
         assert!(db.get_play_history().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_play_log_keeps_every_play_oldest_first() {
+        let db = mem_db().await;
+        db.put_play_start("a", 300).await;
+        db.put_play_start("b", 100).await;
+        // The same track again is another play, where the history has one row.
+        db.put_play_start("a", 200).await;
+        assert_eq!(
+            db.get_play_log().await,
+            [(100, "b".to_string(), None), (200, "a".to_string(), None), (300, "a".to_string(), None)]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_plays_length_is_filed_under_its_start_whichever_arrives_first() {
+        let db = mem_db().await;
+        db.put_play_start("a", 100).await;
+        db.put_play_start("a", 200).await;
+        db.put_play_length("a", 100, 45_000).await;
+        // The length before the start: the start must not undo it.
+        db.put_play_length("b", 300, 7_000).await;
+        db.put_play_start("b", 300).await;
+        // And a start told twice is one play.
+        db.put_play_start("a", 200).await;
+        assert_eq!(
+            db.get_play_log().await,
+            [(100, "a".to_string(), Some(45_000)), (200, "a".to_string(), None), (300, "b".to_string(), Some(7_000))]
+        );
+    }
+
+    #[tokio::test]
+    async fn clearing_the_history_clears_the_play_log() {
+        let db = mem_db().await;
+        db.put_play_history("a", 100, b"entry-a").await;
+        db.put_play_start("a", 100).await;
+        db.clear_play_history().await;
+        assert!(db.get_play_log().await.is_empty());
     }
 }

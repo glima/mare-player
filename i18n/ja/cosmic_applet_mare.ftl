@@ -216,6 +216,7 @@ stats = 統計
 stats-since = {$date} からここで再生
 stats-hours = 音楽の時間
 stats-clock = いつ聴いているか
+stats-most-played = 最も再生した曲
 stats-top-artists = 最も多く聴いたアーティスト
 stats-dives = 最も没頭した日
 stats-forgotten = 忘れられたお気に入り

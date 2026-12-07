@@ -28,6 +28,14 @@ pub(crate) async fn load_play_history(db: &crate::cache::Db) -> Vec<crate::tidal
     db.get_play_history().await.iter().filter_map(|b| serde_json::from_slice::<HistoryEntry>(b).ok()).collect()
 }
 
+/// Load the play log from the cache database's `play_log` table, oldest
+/// first. Run with [`load_play_history`].
+pub(crate) async fn load_play_log(db: &crate::cache::Db) -> Vec<crate::tidal::play_history::Play> {
+    use crate::tidal::play_history::Play;
+    let rows = db.get_play_log().await;
+    rows.into_iter().map(|(started_at_ms, track_id, listened_ms)| Play { track_id, started_at_ms, listened_ms }).collect()
+}
+
 /// How many image loads may be in flight at once.
 pub(crate) const MAX_IMAGE_LOADS_IN_FLIGHT: usize = 24;
 
@@ -140,13 +148,15 @@ impl AppModel {
         }
     }
 
-    /// Persist the most-recently-recorded play-history entry (fire-and-forget).
+    /// Persist the most-recently-recorded play-history entry, and the play
+    /// that was logged with it (fire-and-forget).
     ///
     /// Call this straight after [`PlayHistory::record`](crate::tidal::play_history::PlayHistory::record),
     /// which puts the new entry at the front. Upserts that single row into the
     /// `play_history` table (dedup + move-to-front by track id) rather than
-    /// rewriting the whole history. A no-op when the database isn't open yet,
-    /// or when called outside a tokio runtime.
+    /// rewriting the whole history, and adds the play to `play_log`. A no-op
+    /// when the database isn't open yet, or when called outside a tokio
+    /// runtime.
     pub(crate) fn persist_play_history(&self) {
         let Some(db) = self.cache_db.clone() else {
             return;
@@ -159,13 +169,38 @@ impl AppModel {
         };
         let track_id = entry.track.id.clone();
         let played_at_ms = entry.played_at_millis();
+        let play = self.play_history.plays().last().filter(|play| play.track_id == track_id).cloned();
         match tokio::runtime::Handle::try_current() {
             Ok(handle) => {
                 handle.spawn(async move {
                     db.put_play_history(&track_id, played_at_ms, &bytes).await;
+                    if let Some(play) = play {
+                        db.put_play_start(&play.track_id, play.started_at_ms).await;
+                    }
                 });
             }
             Err(_) => tracing::debug!("no tokio runtime; play history not persisted"),
+        }
+    }
+
+    /// The play of `track_id` that started at `started_at_ms` is over after
+    /// `listened_ms`: note it in the play log, and persist that
+    /// (fire-and-forget, as [`Self::persist_play_history`]).
+    pub(crate) fn finish_logged_play(&mut self, track_id: &str, started_at_ms: i64, listened_ms: i64) {
+        if !self.play_history.finish_play(track_id, started_at_ms, listened_ms) {
+            return;
+        }
+        let Some(db) = self.cache_db.clone() else {
+            return;
+        };
+        let track_id = track_id.to_string();
+        match tokio::runtime::Handle::try_current() {
+            Ok(handle) => {
+                handle.spawn(async move {
+                    db.put_play_length(&track_id, started_at_ms, listened_ms).await;
+                });
+            }
+            Err(_) => tracing::debug!("no tokio runtime; play length not persisted"),
         }
     }
 

@@ -10,6 +10,13 @@
 //! rather than appearing twice.
 //!
 //! The history is unbounded — every track ever played is retained.
+//!
+//! Beside it is the **play log**: one [`Play`] for every time a track
+//! started, with how long it was listened to once that is known. Where the
+//! history says *what* was played and when last, the log says how often and
+//! for how long. It is kept the same way, in the `play_log` table, and is
+//! cleared with the history. It begins when this player began to keep it:
+//! tracks played before then are in the history only.
 
 use serde::{Deserialize, Serialize};
 use tracing::warn;
@@ -23,6 +30,20 @@ pub struct HistoryEntry {
     pub track: Track,
     /// UTC timestamp (ISO-8601) of when playback started.
     pub played_at: String,
+}
+
+/// One play of a track: an entry of the play log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Play {
+    /// The track or video played.
+    pub track_id: String,
+    /// When it started, in Unix milliseconds. With the track, this names
+    /// the play.
+    pub started_at_ms: i64,
+    /// How much of it was heard, in milliseconds. `None` while it plays, and
+    /// for good where the end was not seen: a video, or a track that was
+    /// playing when the player quit.
+    pub listened_ms: Option<i64>,
 }
 
 impl HistoryEntry {
@@ -53,12 +74,14 @@ impl HistoryEntry {
 pub struct PlayHistory {
     /// Ordered list of history entries, most-recent first.
     entries: Vec<HistoryEntry>,
+    /// The play log, oldest first.
+    plays: Vec<Play>,
 }
 
 impl PlayHistory {
     /// Create an empty history.
     pub fn new() -> Self {
-        Self { entries: Vec::new() }
+        Self { entries: Vec::new(), plays: Vec::new() }
     }
 
     /// Replace all entries (used after the database loads them at startup).
@@ -66,21 +89,53 @@ impl PlayHistory {
         self.entries = entries;
     }
 
+    /// Put the play log loaded from the database before whatever was
+    /// played since the player started.
+    pub fn set_plays(&mut self, mut loaded: Vec<Play>) {
+        loaded.append(&mut self.plays);
+        self.plays = loaded;
+    }
+
     /// Record a track as just-played.
     ///
     /// The track is prepended to the list.  If the same track ID already
     /// exists anywhere in the list it is removed first (dedup / move-to-front).
+    /// A [`Play`] starting at the same moment is added to the play log; the
+    /// same track twice in one millisecond is one play, as it is one row in
+    /// the database.
     ///
     /// **Does not** persist automatically — hand the entry to
-    /// [`Db::put_play_history`](crate::cache::Db::put_play_history) afterwards
-    /// when you have access to the cache.
+    /// [`Db::put_play_history`](crate::cache::Db::put_play_history) and the
+    /// play to [`Db::put_play_start`](crate::cache::Db::put_play_start)
+    /// afterwards when you have access to the cache.
     pub fn record(&mut self, track: &Track) {
         // Remove any previous occurrence of this track.
         self.entries.retain(|e| e.track.id != track.id);
 
-        let entry = HistoryEntry { track: track.clone(), played_at: chrono::Utc::now().to_rfc3339() };
+        let now = chrono::Utc::now();
+        let entry = HistoryEntry { track: track.clone(), played_at: now.to_rfc3339() };
 
         self.entries.insert(0, entry);
+        let play = Play { track_id: track.id.clone(), started_at_ms: now.timestamp_millis(), listened_ms: None };
+        if self.plays.last().is_none_or(|last| (last.started_at_ms, &last.track_id) != (play.started_at_ms, &play.track_id)) {
+            self.plays.push(play);
+        }
+    }
+
+    /// Note how long the play of `track_id` that started at `started_at_ms`
+    /// lasted. Says whether there was such a play.
+    ///
+    /// **Does not** persist: see
+    /// [`Db::put_play_length`](crate::cache::Db::put_play_length).
+    pub fn finish_play(&mut self, track_id: &str, started_at_ms: i64, listened_ms: i64) -> bool {
+        // The play that ends is nearly always the last, or the one before.
+        let play = self.plays.iter_mut().rev().find(|play| play.started_at_ms == started_at_ms && play.track_id == track_id);
+        play.map(|play| play.listened_ms = Some(listened_ms)).is_some()
+    }
+
+    /// The play log, oldest first.
+    pub fn plays(&self) -> &[Play] {
+        &self.plays
     }
 
     /// The full ordered list of history entries (most-recent first).
@@ -103,12 +158,13 @@ impl PlayHistory {
         self.entries.is_empty()
     }
 
-    /// Remove all entries.
+    /// Remove all entries, and the play log with them.
     ///
     /// Call [`Db::clear_play_history`](crate::cache::Db::clear_play_history)
     /// afterwards to persist the change.
     pub fn clear(&mut self) {
         self.entries.clear();
+        self.plays.clear();
     }
 }
 
@@ -298,6 +354,51 @@ mod tests {
         let entry = HistoryEntry { track: make_track("a", "A"), played_at: "not-a-timestamp".to_string() };
         // Falls back to "now" rather than panicking; just assert it's positive.
         assert!(entry.played_at_millis() > 0);
+    }
+
+    fn play(track_id: &str, started_at_ms: i64, listened_ms: Option<i64>) -> Play {
+        Play { track_id: track_id.into(), started_at_ms, listened_ms }
+    }
+
+    #[test]
+    fn every_record_is_a_play_in_the_log_at_the_entrys_time() {
+        let mut h = PlayHistory::new();
+        h.record(&make_track("a", "A"));
+        h.record(&make_track("b", "B"));
+        // Where the history keeps one entry for "b", the log keeps each play.
+        while h.plays().last().is_some_and(|last| last.started_at_ms == chrono::Utc::now().timestamp_millis()) {
+            std::hint::spin_loop();
+        }
+        h.record(&make_track("b", "B"));
+        assert_eq!(h.len(), 2);
+        let played: Vec<&str> = h.plays().iter().map(|play| play.track_id.as_str()).collect();
+        assert_eq!(played, ["a", "b", "b"], "oldest first");
+        assert!(h.plays().iter().all(|play| play.listened_ms.is_none()));
+        // The play and the entry are the same moment: one names the other.
+        assert_eq!(h.plays().last().map(|play| play.started_at_ms), h.entries().first().map(HistoryEntry::played_at_millis));
+    }
+
+    #[test]
+    fn a_plays_length_goes_to_that_play_and_no_other() {
+        let mut h = PlayHistory::new();
+        h.set_plays(vec![play("a", 100, None), play("b", 200, None), play("a", 300, None)]);
+        assert!(h.finish_play("a", 100, 45_000));
+        assert!(!h.finish_play("a", 200, 1), "no such play");
+        assert!(!h.finish_play("c", 300, 1));
+        assert_eq!(h.plays(), [play("a", 100, Some(45_000)), play("b", 200, None), play("a", 300, None)]);
+    }
+
+    #[test]
+    fn the_loaded_log_goes_before_what_was_played_since_and_clearing_empties_it() {
+        let mut h = PlayHistory::new();
+        h.record(&make_track("now", "Now"));
+        h.set_plays(vec![play("a", 100, Some(1)), play("b", 200, None)]);
+        let played: Vec<&str> = h.plays().iter().map(|play| play.track_id.as_str()).collect();
+        assert_eq!(played, ["a", "b", "now"]);
+
+        h.clear();
+        assert!(h.is_empty());
+        assert!(h.plays().is_empty());
     }
 
     #[test]

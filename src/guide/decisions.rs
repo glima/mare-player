@@ -114,6 +114,7 @@
 //! flowchart LR
 //!     subgraph gone["Gone for good if deleted"]
 //!         history[("play_history")]
+//!         log[("play_log")]
 //!     end
 //!     subgraph back["Comes back by itself"]
 //!         views[("view_cache")]
@@ -128,6 +129,7 @@
 //!     user(["The user"]) --> session
 //!     user --> config
 //!     plays(["What was played here"]) --> history
+//!     plays --> log
 //! ```
 //!
 //! The database is a cache, and is treated as one: when its layout changes
@@ -136,10 +138,11 @@
 //! database that cannot be opened costs a slower start, not data. That also
 //! takes the risk out of building on a young database engine.
 //!
-//! The play history is the exception, because TIDAL offers nothing to
-//! rebuild it from. Its table is never in the list of what is dropped, and
-//! is created with `IF NOT EXISTS` outside the versioning. A table added
-//! later that cannot be rebuilt must be made the same way.
+//! The play history and the play log are the exception, because TIDAL
+//! offers nothing to rebuild them from. Their tables are never in the list
+//! of what is dropped, and are created with `IF NOT EXISTS` outside the
+//! versioning. A table added later that cannot be rebuilt must be made the
+//! same way.
 //!
 //! Because every operation shares one connection
 //! ([`Db`](crate::cache::Db)), each stays cheap: the size of a table is

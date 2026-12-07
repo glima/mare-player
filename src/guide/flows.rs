@@ -199,9 +199,9 @@
 //!    [`MediaPlayer`]. What TIDAL said it served becomes the badge by the
 //!    visualizer ([`AppModel::now_playing_quality`]).
 //! 5. With the track playing: it is put at the head of the play history and
-//!    saved, a listen is opened for reporting, MPRIS is told, the cover is
-//!    asked for if it is not loaded, and a check starts for whether the track
-//!    has lyrics.
+//!    in the play log, both saved, a listen is opened for reporting, MPRIS
+//!    is told, the cover is asked for if it is not loaded, and a check
+//!    starts for whether the track has lyrics.
 //! 6. [`AppModel::handle_preload_next_track`] resolves the track after it,
 //!    for the transition to be gapless.
 //!
@@ -538,6 +538,13 @@
 //! [`AppModel::persist_play_history`]): every track or video that starts
 //! goes in, at once, however briefly it plays. A music video goes into the
 //! history but opens no listen: only tracks are reported.
+//!
+//! The play log is written at the same two moments. A start adds a play
+//! to it with the history's entry, and the end of a listen, counted or
+//! not, files how long it lasted under that play
+//! ([`AppModel::finish_logged_play`]). A play with no listen to end it
+//! keeps no length: a video, or a track that was playing when the player
+//! quit.
 //!
 //! # A media key
 //!

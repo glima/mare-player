@@ -9,8 +9,8 @@
 //! # What the history can say
 //!
 //! The history keeps each track **once**, at the time it was last started:
-//! a track played again moves, it is not counted twice. So everything here
-//! counts *tracks*, never plays, and there is no "most played":
+//! a track played again moves, it is not counted twice. So what is counted
+//! from it counts *tracks*, never plays:
 //!
 //! - how many tracks, artists and albums were heard, and how long those
 //!   tracks are when added up, are exact. The length is of the music, not of
@@ -22,6 +22,16 @@
 //!   that were played again later are counted on the later day;
 //! - a forgotten favourite ([`ListeningStats::forgotten`]) is one not played
 //!   *in this player*. What was played in TIDAL's own apps is not known here.
+//!
+//! # What the play log can say
+//!
+//! Plays are counted from the play log ([`Play`]), which has a line for
+//! every start and, where the end was seen, how long it lasted. A start
+//! counts as a play unless it is known to have been a skip
+//! ([`listen_counts`], the rule by which a listen is reported to TIDAL), so
+//! a play whose length is not known counts. The log is younger than the
+//! history: the most played tracks ([`ListeningStats::most_played`]) are
+//! the most played since it was begun.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -29,10 +39,18 @@ use std::sync::Arc;
 use chrono::{DateTime, Duration, NaiveDate, TimeZone, Timelike, Utc};
 
 use crate::tidal::models::Track;
-use crate::tidal::play_history::HistoryEntry;
+use crate::tidal::play_history::{HistoryEntry, Play};
+use crate::tidal::play_reporter::listen_counts;
 
 /// How many artists and how many dives are listed.
 pub const TOP_LIMIT: usize = 5;
+
+/// How many of the most played tracks are listed.
+pub const MOST_PLAYED_LIMIT: usize = 10;
+
+/// Fewest plays that put a track among the most played: a list of tracks
+/// played once each ranks nothing.
+pub const MOST_PLAYED_MIN: u32 = 2;
 
 /// Fewest tracks of one artist in one day that count as a dive.
 pub const DIVE_MIN_TRACKS: u32 = 5;
@@ -79,6 +97,9 @@ pub struct ListeningStats {
     pub since: Option<NaiveDate>,
     /// Tracks last started in each hour of the day, midnight first.
     pub by_hour: [u32; 24],
+    /// The tracks played most often, at least [`MOST_PLAYED_MIN`] times,
+    /// most first, and of equals the one played latest.
+    pub most_played: Arc<[Track]>,
     /// The artists with the most tracks heard, most first.
     pub top_artists: Vec<ArtistTally>,
     /// The deepest dives, deepest first.
@@ -110,13 +131,21 @@ fn tally<K: std::hash::Hash + Eq>(tallies: &mut HashMap<K, ArtistTally>, key: K,
 }
 
 impl ListeningStats {
-    /// Count the stats of `entries` (the play history, newest first) and
-    /// `favorites`, as of `now`, with days and hours read in `tz`.
+    /// Count the stats of `entries` (the play history, newest first), of
+    /// `plays` (the play log) and `favorites`, as of `now`, with days and
+    /// hours read in `tz`.
     ///
     /// An entry whose time cannot be read still counts as a track heard, but
     /// is in no hour, day or dive, and its track is not called forgotten.
-    pub fn compute<Tz: TimeZone>(entries: &[HistoryEntry], favorites: &[Track], now: DateTime<Utc>, tz: &Tz) -> Self {
+    pub fn compute<Tz: TimeZone>(
+        entries: &[HistoryEntry],
+        plays: &[Play],
+        favorites: &[Track],
+        now: DateTime<Utc>,
+        tz: &Tz,
+    ) -> Self {
         let mut stats = Self { tracks: entries.len(), ..Self::default() };
+        let mut heard: HashMap<&str, &Track> = HashMap::new();
         let mut artists = HashSet::new();
         let mut albums = HashSet::new();
         let mut by_artist: HashMap<&str, ArtistTally> = HashMap::new();
@@ -125,6 +154,7 @@ impl ListeningStats {
 
         for entry in entries {
             let track = &entry.track;
+            heard.insert(&track.id, track);
             stats.seconds += u64::from(track.duration);
             artists.insert(artist_key(track));
             if let Some(album) = track.album_id.as_deref() {
@@ -167,6 +197,29 @@ impl ListeningStats {
         });
         dives.truncate(TOP_LIMIT);
         stats.dives = dives;
+
+        // How often each track was played, and when last. A play of a track
+        // the history does not have cannot be shown, and is not counted.
+        let mut played: HashMap<&str, (u32, i64)> = HashMap::new();
+        for play in plays {
+            let Some(track) = heard.get(play.track_id.as_str()) else { continue };
+            let counts = play.listened_ms.is_none_or(|ms| listen_counts(ms as f64 / 1000.0, f64::from(track.duration)));
+            if counts {
+                let (times, latest) = played.entry(&track.id).or_insert((0, play.started_at_ms));
+                *times += 1;
+                *latest = (*latest).max(play.started_at_ms);
+            }
+        }
+        let mut most_played: Vec<(&str, (u32, i64))> =
+            played.into_iter().filter(|(_, (times, _))| *times >= MOST_PLAYED_MIN).collect();
+        most_played.sort_by(|(a_id, (a_times, a_latest)), (b_id, (b_times, b_latest))| {
+            b_times.cmp(a_times).then_with(|| b_latest.cmp(a_latest)).then_with(|| a_id.cmp(b_id))
+        });
+        stats.most_played = most_played
+            .into_iter()
+            .take(MOST_PLAYED_LIMIT)
+            .filter_map(|(id, _)| heard.get(id).map(|track| (*track).clone()))
+            .collect();
 
         // Never played sorts before any time, and a favourite of no known
         // date after those that have one.
@@ -240,11 +293,13 @@ mod tests {
 
     #[test]
     fn no_history_is_no_stats() {
-        let stats = ListeningStats::compute(&[], &[], now(), &Utc);
+        let stats = ListeningStats::compute(&[], &[], &[], now(), &Utc);
         assert!(stats.is_empty());
         assert_eq!(stats.since, None);
         assert_eq!(stats.peak_hour(), None);
-        assert!(stats.top_artists.is_empty() && stats.dives.is_empty() && stats.forgotten.is_empty());
+        assert!(
+            stats.top_artists.is_empty() && stats.dives.is_empty() && stats.forgotten.is_empty() && stats.most_played.is_empty()
+        );
     }
 
     #[test]
@@ -258,7 +313,7 @@ mod tests {
             played(track("3", "Can", "b", 1200), "2026-11-02T10:00:00Z"),
             played(nameless, "not a time"),
         ];
-        let stats = ListeningStats::compute(&history, &[], now(), &Utc);
+        let stats = ListeningStats::compute(&history, &[], &[], now(), &Utc);
         assert_eq!((stats.tracks, stats.artists, stats.albums), (4, 3, 2));
         assert_eq!(stats.seconds, 7300);
         assert_eq!(stats.hours(), 2);
@@ -274,14 +329,14 @@ mod tests {
             played(track("3", "Can", "a", 60), "2026-12-01T08:00:00Z"),
         ];
         let east = FixedOffset::east_opt(2 * 3600).unwrap();
-        let stats = ListeningStats::compute(&history, &[], now(), &east);
+        let stats = ListeningStats::compute(&history, &[], &[], now(), &east);
         assert_eq!(stats.by_hour[1], 2);
         assert_eq!(stats.by_hour[10], 1);
         assert_eq!(stats.by_hour.iter().sum::<u32>(), 3);
         assert_eq!(stats.peak_hour(), Some(1));
         assert_eq!(stats.since, Some(day("2026-12-01")));
 
-        let utc = ListeningStats::compute(&history, &[], now(), &Utc);
+        let utc = ListeningStats::compute(&history, &[], &[], now(), &Utc);
         assert_eq!(utc.peak_hour(), Some(23));
     }
 
@@ -293,7 +348,7 @@ mod tests {
                 history.push(played(track(&format!("{artist}{n}"), artist, "a", 60), "2026-12-01T10:00:00Z"));
             }
         }
-        let stats = ListeningStats::compute(&history, &[], now(), &Utc);
+        let stats = ListeningStats::compute(&history, &[], &[], now(), &Utc);
         let ranked: Vec<(&str, u32)> = stats.top_artists.iter().map(|a| (a.name.as_str(), a.tracks)).collect();
         assert_eq!(ranked, [("Björk", 7), ("Air", 3), ("Can", 3), ("Neu!", 2), ("Wire", 2)]);
         let first = &stats.top_artists[0];
@@ -316,7 +371,7 @@ mod tests {
         play("Low", "2026-11-01", DIVE_MIN_TRACKS - 1);
         play("Low", "2026-11-02", DIVE_MIN_TRACKS - 1);
 
-        let stats = ListeningStats::compute(&history, &[], now(), &Utc);
+        let stats = ListeningStats::compute(&history, &[], &[], now(), &Utc);
         let dives: Vec<(&str, NaiveDate, u32)> =
             stats.dives.iter().map(|dive| (dive.artist.name.as_str(), dive.day, dive.artist.tracks)).collect();
         assert_eq!(
@@ -324,6 +379,46 @@ mod tests {
             [("Can", day("2026-11-20"), 9), ("Can", day("2026-12-01"), 6), ("Air", day("2026-11-20"), 6)],
             "deepest first, then the more recent"
         );
+    }
+
+    #[test]
+    fn the_most_played_are_ranked_by_plays_that_were_not_skips() {
+        let history: Vec<HistoryEntry> = ["twice", "thrice", "once", "skipped", "short", "unknown"]
+            .iter()
+            .map(|id| played(track(id, "Can", "a", 200), "2026-12-01T10:00:00Z"))
+            .collect();
+        let mut history = history;
+        // Forty seconds long: half of it is a play, though under 30 seconds.
+        history[4].track.duration = 40;
+        let play =
+            |id: &str, started_at_ms: i64, listened_ms: Option<i64>| Play { track_id: id.into(), started_at_ms, listened_ms };
+        let plays = [
+            play("twice", 1, Some(200_000)),
+            play("thrice", 2, Some(30_000)),
+            play("once", 3, Some(200_000)),
+            play("skipped", 4, Some(29_999)),
+            play("skipped", 5, Some(0)),
+            play("skipped", 6, Some(200_000)),
+            play("short", 7, Some(20_000)),
+            play("short", 8, Some(20_000)),
+            play("thrice", 9, Some(100_000)),
+            play("twice", 10, Some(200_000)),
+            // A play whose end was not seen counts.
+            play("unknown", 11, None),
+            play("unknown", 12, None),
+            play("thrice", 13, None),
+            // Not in the history: nothing to show for it.
+            play("gone", 14, Some(200_000)),
+            play("gone", 15, Some(200_000)),
+        ];
+        let stats = ListeningStats::compute(&history, &plays, &[], now(), &Utc);
+        assert_eq!(ids(&stats.most_played), ["thrice", "unknown", "twice", "short"], "most first, then the latest played");
+
+        let many: Vec<HistoryEntry> =
+            (0..MOST_PLAYED_LIMIT + 3).map(|n| played(track(&n.to_string(), "Can", "a", 200), "")).collect();
+        let plays: Vec<Play> =
+            many.iter().flat_map(|entry| [play(&entry.track.id, 1, None), play(&entry.track.id, 2, None)]).collect();
+        assert_eq!(ListeningStats::compute(&many, &plays, &[], now(), &Utc).most_played.len(), MOST_PLAYED_LIMIT);
     }
 
     #[test]
@@ -346,11 +441,11 @@ mod tests {
             played(track("long-ago", "Can", "a", 60), "2026-08-01T10:00:00Z"),
             played(track("unreadable", "Can", "a", 60), ""),
         ];
-        let stats = ListeningStats::compute(&history, &favorites, now(), &Utc);
+        let stats = ListeningStats::compute(&history, &[], &favorites, now(), &Utc);
         assert_eq!(ids(&stats.forgotten), ["never-old", "never-new", "never-undated", "long-ago", "last-month"]);
 
         // A day earlier, the one played on 7 November was not forgotten yet.
-        let earlier = ListeningStats::compute(&history, &favorites, now() - Duration::days(1), &Utc);
+        let earlier = ListeningStats::compute(&history, &[], &favorites, now() - Duration::days(1), &Utc);
         assert_eq!(ids(&earlier.forgotten), ["never-old", "never-new", "never-undated", "long-ago"]);
     }
 }

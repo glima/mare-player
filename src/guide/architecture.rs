@@ -355,8 +355,9 @@
 //!   reads and writes do nothing, and pictures come from memory or the
 //!   network. If the database cannot be opened, that stays so for the
 //!   session and a banner says it;
-//! - the play history arrives with the database. It is taken only if nothing
-//!   was played in the meantime ([`Message::PlayHistoryLoaded`]);
+//! - the play history arrives with the database, and the play log with it.
+//!   The history is taken only if nothing was played in the meantime; the
+//!   log goes before what was ([`Message::PlayHistoryLoaded`]);
 //! - until [`Message::MprisServiceStarted`], there is no MPRIS handle and
 //!   [`AppModel::update_mpris_state`] does nothing.
 //!
@@ -441,7 +442,7 @@
 //!     settings["handlers: save_config"] <--> config[("COSMIC config: the settings")]
 //!     views["handlers: view_cache"] <--> vc[("cache.db: view_cache")]
 //!     images["image_cache"] <--> img[("cache.db: image")]
-//!     history["handlers: persist_play_history"] <--> ph[("cache.db: play_history")]
+//!     history["handlers: persist_play_history"] <--> ph[("cache.db: play_history, play_log")]
 //!     images --> encoded[("Memory: covers as downloaded")]
 //!     loaded["handlers: ImageLoaded"] --> handles[("Memory: covers ready to draw")]
 //!     shot["handlers: screenshot"] --> pictures[("The Pictures folder")]
@@ -451,7 +452,7 @@
 //! |---|---|---|
 //! | The TIDAL session: tokens and who they are for | The system keyring, service `cosmic-applet-mare`, key `tidal_session` ([`AuthManager`](crate::tidal::auth::AuthManager)) | The sign-in. Nothing else |
 //! | The settings: quality, cache size, log level, volume, each list's order, the update check | COSMIC's config, under the application id, version 2 ([`Config`](crate::config::Config)) | The settings |
-//! | Last-seen views, covers, the play history | `~/.cache/cosmic-applet-mare/cache.db`, one embedded database ([`crate::cache`]) | The play history, which TIDAL cannot give back. The rest is fetched again |
+//! | Last-seen views, covers, the play history and the play log | `~/.cache/cosmic-applet-mare/cache.db`, one embedded database ([`crate::cache`]) | The play history and the play log, which TIDAL cannot give back. The rest is fetched again |
 //! | Decoded covers | Memory: at most 1024 handles ([`AppModel::loaded_images`]), over the encoded bytes of a tenth of the disk budget ([`ImageCache`](crate::image_cache::ImageCache)) | Nothing |
 //! | Screenshots (Ctrl+Shift+S) | `~/Pictures/mare-player-<time>.png` | |
 //!
@@ -461,7 +462,8 @@
 //! |---|---|---|
 //! | `view_cache` | A view's last answer from TIDAL, as JSON, under keys such as `library:playlists`, `album:<id>:tracks`, `search:<query>` | [`VIEW_CACHE_BUDGET_BYTES`](crate::handlers::view_cache::VIEW_CACHE_BUDGET_BYTES) in all, [`MAX_VIEW_ENTRY_BYTES`](crate::handlers::view_cache::MAX_VIEW_ENTRY_BYTES) each; the least recently read goes first |
 //! | `image` | Covers as downloaded, by URL, and the 2×2 playlist covers made from them | The "image cache" setting, 200 MB unless changed; the least recently read goes first |
-//! | `play_history` | One row per track ever played, newest first | None. It is the one table a schema change never drops |
+//! | `play_history` | One row per track ever played, newest first | None. A schema change never drops it |
+//! | `play_log` | One row per play: when it started, of which track, and how long it lasted once that is known | None. A schema change never drops it |
 //!
 //! Songs and videos are **not** kept anywhere: GStreamer streams them and
 //! nothing of them is written to disk.

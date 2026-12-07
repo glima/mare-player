@@ -225,6 +225,7 @@ stats = Statistik
 stats-since = Hier gespielt seit {$date}
 stats-hours = Stunden Musik
 stats-clock = Wann Sie hören
+stats-most-played = Am häufigsten gespielt
 stats-top-artists = Am meisten erkundete Künstler
 stats-dives = Tiefste Tauchgänge
 stats-forgotten = Vergessene Favoriten

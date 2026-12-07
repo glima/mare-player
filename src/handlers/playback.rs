@@ -1273,20 +1273,25 @@ impl AppModel {
             None => (Some("TRACK".to_string()), Some(track.id.clone())),
         };
 
-        self.current_play = Some(crate::tidal::play_reporter::InProgressPlay::open(
+        let mut play = crate::tidal::play_reporter::InProgressPlay::open(
             track.id.clone(),
             quality.to_string(),
             source_type,
             source_id,
             0.0,
             track.duration as f64,
-        ));
+        );
+        // The track was put in the history and the play log as it started,
+        // just before this: that play is the one this listen will time.
+        play.logged_at_ms =
+            self.play_history.plays().last().filter(|logged| logged.track_id == track.id).map(|logged| logged.started_at_ms);
+        self.current_play = Some(play);
         report_task
     }
 
-    /// Finalize the current in-progress session and, if the listen exceeded
-    /// the threshold (30s OR 50%), return the task that hands it to the
-    /// reporter.
+    /// Finalize the current in-progress session: note its length in the
+    /// local play log and, if the listen exceeded the threshold (30s OR
+    /// 50%), return the task that hands it to the reporter.
     ///
     /// The listen ends now, on the UI thread: its end time is taken here.
     /// Handing it over needs the client, whose lock a request to TIDAL may
@@ -1300,10 +1305,15 @@ impl AppModel {
         let Some(in_progress) = self.current_play.take() else {
             return Task::none();
         };
+        // The play log is told how long every listen lasted, a skip's too.
+        if let Some(started_at_ms) = in_progress.logged_at_ms {
+            let listened_ms = (in_progress.listened_s() * 1000.0).round() as i64;
+            self.finish_logged_play(&in_progress.track_id, started_at_ms, listened_ms);
+        }
         if !in_progress.meets_threshold() {
             tracing::debug!(
                 track = %in_progress.track_id,
-                listened = in_progress.last_position_s - in_progress.start_position_s,
+                listened = in_progress.listened_s(),
                 duration = in_progress.duration_s,
                 "play below threshold; skipping report",
             );
@@ -1527,6 +1537,96 @@ mod play_report_tests {
         }
         assert!(app.handle_stop_playback().units() > 0);
         assert!(app.current_play.is_none());
+    }
+
+    /// Start a 200 s track as the playback handlers do: into the history and
+    /// the play log, then a listen. Not in the same millisecond as the play
+    /// before, which no real start is.
+    fn start(app: &mut AppModel, id: &str) {
+        while app.play_history.plays().last().is_some_and(|last| last.started_at_ms == chrono::Utc::now().timestamp_millis()) {
+            std::hint::spin_loop();
+        }
+        let track = Track { id: id.into(), duration: 200, ..Track::default() };
+        app.play_history.record(&track);
+        app.persist_play_history();
+        drop(app.open_play_session(&track));
+    }
+
+    fn hear(app: &mut AppModel, seconds: f64) {
+        if let Some(play) = app.current_play.as_mut() {
+            play.observe_position(seconds);
+        }
+    }
+
+    /// The lengths in the play log, oldest play first.
+    fn lengths(app: &AppModel) -> Vec<(&str, Option<i64>)> {
+        app.play_history.plays().iter().map(|play| (play.track_id.as_str(), play.listened_ms)).collect()
+    }
+
+    #[tokio::test]
+    async fn the_play_log_has_every_start_and_how_long_each_listen_lasted() {
+        let (mut app, startup) = AppModel::init(cosmic::Core::default(), ());
+        drop(startup);
+
+        start(&mut app, "1");
+        hear(&mut app, 10.0);
+        assert_eq!(lengths(&app), [("1", None)], "not known while it plays");
+        // The same track again, as on repeat: another play, and the first
+        // one's length is its own, a skip's though it is.
+        start(&mut app, "1");
+        assert_eq!(lengths(&app), [("1", Some(10_000)), ("1", None)]);
+        hear(&mut app, 45.5);
+        start(&mut app, "2");
+        hear(&mut app, 200.0);
+        drop(app.handle_stop_playback());
+        assert_eq!(lengths(&app), [("1", Some(10_000)), ("1", Some(45_500)), ("2", Some(200_000))]);
+
+        // A video goes in as it starts, and has no listen to time it.
+        app.play_history.record(&Track { id: "video".into(), is_video: true, ..Track::default() });
+        app.persist_play_history();
+        drop(app.handle_stop_playback());
+        assert_eq!(lengths(&app).last(), Some(&("video", None)));
+    }
+
+    /// The log is kept in the database as it is in memory, and goes with
+    /// the history when that is cleared.
+    #[tokio::test]
+    async fn the_play_log_is_saved_as_it_is_written_and_cleared_with_the_history() {
+        let (mut app, startup) = AppModel::init(cosmic::Core::default(), ());
+        drop(startup);
+        let Ok(db) = crate::cache::Db::open(std::path::Path::new(":memory:")).await else {
+            panic!("no database");
+        };
+        app.cache_db = Some(db.clone());
+
+        /// The log in the database, once the writes in flight have landed.
+        async fn saved(db: &crate::cache::Db, want: usize) -> Vec<(String, Option<i64>)> {
+            let mut rows = Vec::new();
+            for _ in 0..1000 {
+                tokio::task::yield_now().await;
+                rows = db.get_play_log().await;
+                if rows.len() == want && (want == 0 || rows.iter().all(|(_, _, listened)| listened.is_some())) {
+                    break;
+                }
+            }
+            rows.into_iter().map(|(_, track_id, listened)| (track_id, listened)).collect()
+        }
+
+        start(&mut app, "1");
+        hear(&mut app, 10.0);
+        start(&mut app, "2");
+        hear(&mut app, 61.0);
+        drop(app.handle_stop_playback());
+        assert_eq!(saved(&db, 2).await, [("1".to_string(), Some(10_000)), ("2".to_string(), Some(61_000))]);
+
+        // What is loaded at the next start is what was written.
+        let loaded = crate::handlers::misc::load_play_log(&db).await;
+        assert_eq!(loaded, app.play_history.plays());
+
+        app.handle_clear_history();
+        assert!(app.play_history.plays().is_empty());
+        assert!(saved(&db, 0).await.is_empty());
+        assert!(db.get_play_history().await.is_empty());
     }
 
     #[tokio::test]

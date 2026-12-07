@@ -51,8 +51,9 @@ impl AppModel {
         self.set_track_list(tracks);
     }
 
-    /// Count the stats view's numbers again, from the play history and the
-    /// favourite tracks as they are now, in the machine's time zone.
+    /// Count the stats view's numbers again, from the play history, the
+    /// play log and the favourite tracks as they are now, in the machine's
+    /// time zone.
     ///
     /// Called when the view is opened or come back to, and when either of
     /// its two sources arrives while it is on show. Not on every track
@@ -61,6 +62,7 @@ impl AppModel {
     pub(crate) fn rebuild_stats(&mut self) {
         self.listening_stats = crate::tidal::play_stats::ListeningStats::compute(
             self.play_history.entries(),
+            self.play_history.plays(),
             &self.user_favorite_tracks,
             chrono::Utc::now(),
             &chrono::Local,
@@ -825,8 +827,14 @@ mod tests {
         assert_eq!(app.listening_stats.forgotten.len(), 1);
         app.play_history.clear();
         let loaded = ["a", "b", "c"].map(|id| HistoryEntry { track: track(id), played_at: "2026-12-01T10:00:00Z".into() });
-        drop(app.update(Message::PlayHistoryLoaded(loaded.into())));
+        let logged = ["a", "a"].iter().enumerate().map(|(n, id)| crate::tidal::play_history::Play {
+            track_id: (*id).into(),
+            started_at_ms: n as i64,
+            listened_ms: None,
+        });
+        drop(app.update(Message::PlayHistoryLoaded(loaded.into(), logged.collect())));
         assert_eq!(app.listening_stats.tracks, 3);
+        assert_eq!(app.listening_stats.most_played.len(), 1, "the play log arrives with the history");
 
         // A track played while the view is on show does not move its rows...
         app.play_history.record(&track("never-played"));

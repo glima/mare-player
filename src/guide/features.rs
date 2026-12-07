@@ -164,6 +164,10 @@
 //! tracks are, playable, shuffled, and cleared by a button. It is kept on
 //! this machine and is not TIDAL's "Recently Played".
 //!
+//! Beside it, unseen, is the play log: a line for every time a track
+//! started, with how long it was listened to. The [stats](#stats) count
+//! plays from it. Clearing the history clears it too.
+//!
 //! *Code:* [`AppModel::view_history`],
 //! [`crate::tidal::play_history`].
 //!
@@ -177,6 +181,11 @@
 //!   how many hours of music those tracks are, and since which day.
 //! - **When you listen:** a bar for each hour of the day, the busiest one
 //!   standing out. Pointing at a bar says its hour and its count.
+//! - **Most played:** the tracks played most often, once any was played
+//!   twice. A skip is not a play: the rule is the one by which a listen
+//!   is reported to TIDAL
+//!   ([`listen_counts`](crate::tidal::play_reporter::listen_counts)). They
+//!   play as a list.
 //! - **Most explored artists:** those with the most different tracks heard.
 //! - **Deepest dives:** the days most given to one artist, with how many of
 //!   their tracks.
@@ -188,10 +197,11 @@
 //!   shuffle button shuffles them all.
 //!
 //! An artist's row opens their page. The history keeps each track once, at
-//! the time it was last played, so these count tracks and not plays: there
-//! is no "most played", and what was played in TIDAL's own apps is not
-//! known here. What each number can and cannot mean is in
-//! [`crate::tidal::play_stats`].
+//! the time it was last played, so all but the most played count tracks
+//! and not plays. Plays are counted from the play log, which is younger
+//! than the history: the most played are so since it was begun. What was
+//! played in TIDAL's own apps is not known here. What each number can and
+//! cannot mean is in [`crate::tidal::play_stats`].
 //!
 //! *Code:* [`AppModel::view_stats`], [`AppModel::rebuild_stats`],
 //! [`ListeningStats::compute`](crate::tidal::play_stats::ListeningStats::compute).

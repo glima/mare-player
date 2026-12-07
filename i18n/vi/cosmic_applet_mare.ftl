@@ -216,6 +216,7 @@ stats = Thống kê
 stats-since = Phát tại đây từ {$date}
 stats-hours = Giờ nhạc
 stats-clock = Bạn nghe khi nào
+stats-most-played = Phát nhiều nhất
 stats-top-artists = Nghệ sĩ được khám phá nhiều nhất
 stats-dives = Những lần đắm chìm sâu nhất
 stats-forgotten = Bài yêu thích bị lãng quên

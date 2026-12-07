@@ -237,6 +237,7 @@ stats = الإحصائيات
 stats-since = يُشغَّل هنا منذ {$date}
 stats-hours = ساعات من الموسيقى
 stats-clock = متى تستمع
+stats-most-played = الأكثر تشغيلًا
 stats-top-artists = أكثر الفنانين استكشافًا
 stats-dives = أعمق الغوصات
 stats-forgotten = مفضلات منسية

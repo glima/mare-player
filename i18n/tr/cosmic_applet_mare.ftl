@@ -216,6 +216,7 @@ stats = İstatistikler
 stats-since = {$date} tarihinden beri burada çalındı
 stats-hours = Müzik saati
 stats-clock = Ne zaman dinliyorsunuz
+stats-most-played = En çok çalınanlar
 stats-top-artists = En çok keşfedilen sanatçılar
 stats-dives = En derin dalışlar
 stats-forgotten = Unutulan favoriler
