@@ -492,6 +492,11 @@ bloat-check:
     echo ""
     echo "Tip: Run 'just build-release' to create production binary with symbols stripped"
 
+# For the standalone window: just bloat-shares --no-default-features --features wgpu
+# The code by what it is for, as the guide's table of what the program weighs
+bloat-shares *args:
+    cargo bloat --profile release-bloat {{ args }} --crates -n 0 --message-format json | python3 tools/bloat-shares/shares.py
+
 # Code statistics via tokei
 stats:
     #!/usr/bin/env bash
