@@ -636,9 +636,11 @@
 //! What stands out:
 //!
 //! - **The cache database is the largest single part**, more than a fifth
-//!   of the code and twice what Maré itself adds. It is a whole SQL engine,
-//!   and the cache asks little of it: three small tables
-//!   ([`crate::cache`]).
+//!   of the code and twice what Maré itself adds. It is a whole SQL engine.
+//!   The views and the covers ask little of it, two tables of bytes under
+//!   keys ([`crate::cache`]). The plays ask what it is for: two tables
+//!   that are joined, grouped and counted for the history and the stats
+//!   ([`crate::cache::plays`]).
 //! - **Playing music is next to nothing**, 0.1%: GStreamer is the system's,
 //!   loaded when the program runs, and no part of it. The spectrum
 //!   analyzer's FFT is another 0.3%.
