@@ -60,6 +60,13 @@ That takes `solidcraft-cli` ([SolidCraft](https://solidcraft.io)),
 What TextureCraft paints depends on its version and on the GPU it bakes
 with, so files made again are not the same byte for byte.
 
+`site/package.json` overrides one package under glTF Transform's command
+line. Its argument parser asks for a `glob` whose releases all have
+advisories against them, and never calls it: it is for finding commands in a
+folder, which this tool does not do. A current `glob` is put in its place,
+so nothing with an advisory is installed. When the parser asks for a fixed
+one itself, the override can go.
+
 ## Adding a dancer
 
 1. Write a function in `models.py` that returns a `Design` whose bodies are

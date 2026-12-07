@@ -9,5 +9,10 @@
   },
   "devDependencies": {
     "@gltf-transform/cli": "4.5.1"
+  },
+  "overrides": {
+    "@donmccurdy/caporal": {
+      "glob": "15.0.2"
+    }
   }
 }
