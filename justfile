@@ -308,9 +308,10 @@ site out=(cargo-target-dir / 'site'): doc
     echo "Site assembled in {{ out }}"
 
 # Make the website scene's props again (site/assets/models, site/assets/tex,
-# site/scene/rig.json), all of them or those named: SolidCraft shapes them,
-# TextureCraft surfaces the ones that stand still, glTF Transform packs
-# them. See site/craft/README.md.
+# site/scene/rig.json, site/scene/wear.json), all of them or those named:
+# SolidCraft shapes them, TextureCraft surfaces the ones that stand still,
+# glTF Transform packs them. The body the dancers share (`body`) is
+# fetched and fitted instead. See site/craft/README.md.
 site-props *names:
     npm ci --prefix site --ignore-scripts --no-audit --no-fund --silent
     python3 site/craft/build.py {{ names }}

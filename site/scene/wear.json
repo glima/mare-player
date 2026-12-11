@@ -1,0 +1,240 @@
+{
+  "dj": {
+    "suit": {
+      "color": "#f2f0e9",
+      "roughness": 0.85,
+      "metallic": 0.0
+    },
+    "joint": {
+      "color": "#4c525c",
+      "roughness": 0.8,
+      "metallic": 0.0
+    },
+    "glove": {
+      "color": "#4c525c",
+      "roughness": 0.8,
+      "metallic": 0.0
+    },
+    "boot": {
+      "color": "#4c525c",
+      "roughness": 0.8,
+      "metallic": 0.0
+    },
+    "head": null
+  },
+  "hires": {
+    "suit": {
+      "color": "#e8b84c",
+      "roughness": 0.22,
+      "metallic": 1.0
+    },
+    "joint": {
+      "color": "#c2913d",
+      "roughness": 0.32,
+      "metallic": 1.0
+    },
+    "glove": {
+      "color": "#f4f2ec",
+      "roughness": 0.6,
+      "metallic": 0.0
+    },
+    "boot": {
+      "color": "#121318",
+      "roughness": 0.45,
+      "metallic": 0.0
+    },
+    "head": null
+  },
+  "videos": {
+    "suit": {
+      "color": "#7b46d6",
+      "roughness": 0.7,
+      "metallic": 0.0
+    },
+    "joint": {
+      "color": "#7b46d6",
+      "roughness": 0.7,
+      "metallic": 0.0
+    },
+    "glove": {
+      "color": "#f4f2ec",
+      "roughness": 0.6,
+      "metallic": 0.0
+    },
+    "boot": {
+      "color": "#121318",
+      "roughness": 0.45,
+      "metallic": 0.0
+    },
+    "head": null
+  },
+  "gapless": {
+    "suit": {
+      "color": "#121318",
+      "roughness": 0.45,
+      "metallic": 0.0
+    },
+    "joint": {
+      "color": "#121318",
+      "roughness": 0.45,
+      "metallic": 0.0
+    },
+    "glove": {
+      "color": "#f4f2ec",
+      "roughness": 0.6,
+      "metallic": 0.0
+    },
+    "boot": {
+      "color": "#ddc371",
+      "roughness": 0.35,
+      "metallic": 0.3
+    },
+    "head": null
+  },
+  "visualizer": {
+    "suit": {
+      "color": "#3c4048",
+      "roughness": 0.5,
+      "metallic": 0.7
+    },
+    "joint": {
+      "color": "#3c4048",
+      "roughness": 0.5,
+      "metallic": 0.7
+    },
+    "glove": {
+      "color": "#3c4048",
+      "roughness": 0.5,
+      "metallic": 0.7
+    },
+    "boot": {
+      "color": "#3c4048",
+      "roughness": 0.5,
+      "metallic": 0.7
+    },
+    "head": null
+  },
+  "lyrics": {
+    "suit": {
+      "color": "#b3202f",
+      "roughness": 0.95,
+      "metallic": 0.0
+    },
+    "joint": {
+      "color": "#b3202f",
+      "roughness": 0.95,
+      "metallic": 0.0
+    },
+    "glove": {
+      "color": "#f4f2ec",
+      "roughness": 0.6,
+      "metallic": 0.0
+    },
+    "boot": {
+      "color": "#121318",
+      "roughness": 0.45,
+      "metallic": 0.0
+    },
+    "head": null
+  },
+  "discovery": {
+    "suit": {
+      "color": "#cbb48a",
+      "roughness": 0.95,
+      "metallic": 0.0
+    },
+    "joint": {
+      "color": "#cbb48a",
+      "roughness": 0.95,
+      "metallic": 0.0
+    },
+    "glove": {
+      "color": "#4c525c",
+      "roughness": 0.8,
+      "metallic": 0.0
+    },
+    "boot": {
+      "color": "#3c4048",
+      "roughness": 0.5,
+      "metallic": 0.7
+    },
+    "head": null
+  },
+  "library": {
+    "suit": {
+      "color": "#2f4c80",
+      "roughness": 0.9,
+      "metallic": 0.0
+    },
+    "joint": {
+      "color": "#2f4c80",
+      "roughness": 0.9,
+      "metallic": 0.0
+    },
+    "glove": {
+      "color": "#8a5a3c",
+      "roughness": 0.7,
+      "metallic": 0.0
+    },
+    "boot": {
+      "color": "#121318",
+      "roughness": 0.45,
+      "metallic": 0.0
+    },
+    "head": {
+      "color": "#8a5a3c",
+      "roughness": 0.7,
+      "metallic": 0.0
+    }
+  },
+  "mpris": {
+    "suit": {
+      "color": "#8a93a3",
+      "roughness": 0.8,
+      "metallic": 0.0
+    },
+    "joint": {
+      "color": "#8a93a3",
+      "roughness": 0.8,
+      "metallic": 0.0
+    },
+    "glove": {
+      "color": "#c98f6b",
+      "roughness": 0.7,
+      "metallic": 0.0
+    },
+    "boot": {
+      "color": "#2b2f38",
+      "roughness": 0.5,
+      "metallic": 0.0
+    },
+    "head": {
+      "color": "#c98f6b",
+      "roughness": 0.7,
+      "metallic": 0.0
+    }
+  },
+  "instant": {
+    "suit": {
+      "color": "#c3c9d2",
+      "roughness": 0.3,
+      "metallic": 0.9
+    },
+    "joint": {
+      "color": "#c3c9d2",
+      "roughness": 0.3,
+      "metallic": 0.9
+    },
+    "glove": {
+      "color": "#d6392d",
+      "roughness": 0.35,
+      "metallic": 0.0
+    },
+    "boot": {
+      "color": "#d6392d",
+      "roughness": 0.35,
+      "metallic": 0.0
+    },
+    "head": null
+  }
+}

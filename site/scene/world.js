@@ -4,8 +4,9 @@
 // the player does, each in a suit of their own.
 //
 // The props are files made by `site/craft` (SolidCraft shapes, TextureCraft
-// surfaces); what is here sets them out, lights them, makes them dance and
-// lets the visitor go up to each one. The words shown beside a dancer are
+// surfaces, and under the costumes a body that was somebody else's work);
+// what is here sets them out, lights them, makes them dance and lets the
+// visitor go up to each one. The words shown beside a dancer are
 // the page's own: its `data-subject` elements, so they read the same with
 // the scene and without. The screen shows what the dancer gone up to is
 // about.
@@ -19,9 +20,10 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 
-import { DANCES, pose, strike } from "./dance.js";
 import RIG from "./rig.json";
+import WEAR from "./wear.json";
 import { billboard } from "./screen.js";
 
 const ASSETS = new URL("../assets/", import.meta.url);
@@ -302,19 +304,78 @@ function water(ratio) {
 
 // ── Who dances ────────────────────────────────────────────────────────────────
 
-/// A dancer out of a model: its bodies, each named for the bone it hangs
-/// from (`BONE__PART`), put on the skeleton `site/craft` drew them about.
-/// The bodies of a bone that are of one look are drawn as one.
-function dancer(model) {
-  const root = new THREE.Group();
+// A dancer is somebody in a costume. The costume is a model whose bodies
+// are each named for the bone they hang from (`BONE__PART`). The somebody
+// is the same for all: a body (`body.glb`), skin over a skeleton, which
+// dances as somebody once danced (`site/craft/body.py`), in the colours
+// `WEAR` has for each dancer.
+
+// Which bone of the body a costume's bone is. The two do not
+// stand alike: a costume is drawn about arms that hang and legs that are
+// straight under the hips, and the body rests with its arms held out. So
+// a limb's bodies are laid along the body's bone: `lay` names the two
+// joints of `RIG` the bone runs between in the costume, and the two bones
+// of the body it runs between there. What has no `lay` stands in the body
+// where it does in the costume.
+const BODY_BONES = { hips: { bone: "pelvis" }, chest: { bone: "spine_03" }, head: { bone: "Head" } };
+for (const s of "lr") {
+  Object.assign(BODY_BONES, {
+    [`arm_${s}`]: { bone: `upperarm_${s}`, lay: [`arm_${s}`, `fore_${s}`, `upperarm_${s}`, `lowerarm_${s}`] },
+    [`fore_${s}`]: { bone: `lowerarm_${s}`, lay: [`fore_${s}`, `hand_${s}`, `lowerarm_${s}`, `hand_${s}`] },
+    // A hand is laid as its forearm is, about the wrist.
+    [`hand_${s}`]: { bone: `hand_${s}`, lay: [`fore_${s}`, `hand_${s}`, `lowerarm_${s}`, `hand_${s}`], about: 1 },
+    [`leg_${s}`]: { bone: `thigh_${s}`, lay: [`leg_${s}`, `shin_${s}`, `thigh_${s}`, `calf_${s}`] },
+    [`shin_${s}`]: { bone: `calf_${s}`, lay: [`shin_${s}`, `foot_${s}`, `calf_${s}`, `foot_${s}`] },
+    [`foot_${s}`]: { bone: `foot_${s}` },
+  });
+}
+
+/// The body, for one dancer: a copy with its own skeleton, each part in
+/// the look `wear` has for it, or not drawn where it has none. Its dance
+/// is `dance`, whose seconds are beats.
+function skeleton(body, wear, dance) {
+  const root = cloneSkinned(body.scene);
+  root.updateMatrixWorld(true);
   const bones = {};
-  for (const name of Object.keys(RIG)) bones[name] = new THREE.Group();
-  for (const [name, { at, parent }] of Object.entries(RIG)) {
-    const from = parent ? RIG[parent].at : [0, 0, 0];
-    bones[name].position.set(at[0] - from[0], at[1] - from[1], at[2] - from[2]);
-    bones[name].userData.rest = bones[name].position.clone();
-    (parent ? bones[parent] : root).add(bones[name]);
+  const into = {};
+  const place = (name) => root.getObjectByName(name).getWorldPosition(new THREE.Vector3());
+  const joint = (name) => new THREE.Vector3().fromArray(RIG[name].at);
+  for (const [name, { bone, lay, about = 0 }] of Object.entries(BODY_BONES)) {
+    bones[name] = root.getObjectByName(bone);
+    into[name] = bones[name].matrixWorld.clone().invert();
+    if (!lay) continue;
+    // From the costume to the body at rest: the bone's run turned onto
+    // the body's, about the end the two are held together at.
+    const [from, to, theirFrom, theirTo] = lay;
+    const turn = new THREE.Quaternion().setFromUnitVectors(joint(to).sub(joint(from)).normalize(), place(theirTo).sub(place(theirFrom)).normalize());
+    const held = [joint(about ? to : from), place(about ? theirTo : theirFrom)];
+    const laid = new THREE.Matrix4().makeTranslation(held[1]).multiply(new THREE.Matrix4().makeRotationFromQuaternion(turn)).multiply(new THREE.Matrix4().makeTranslation(held[0].negate()));
+    into[name].multiply(laid);
   }
+  const skins = [];
+  root.traverse((part) => {
+    if (!part.isSkinnedMesh) return;
+    const look = wear[part.name];
+    if (!look) {
+      part.visible = false;
+      return;
+    }
+    part.material = new THREE.MeshStandardMaterial({ color: look.color, roughness: look.roughness, metalness: look.metallic });
+    part.castShadow = part.receiveShadow = true;
+    // It is where its bones are, not where it was drawn: whether it is
+    // in view cannot be told from its shape at rest.
+    part.frustumCulled = false;
+    skins.push(part);
+  });
+  const mixer = new THREE.AnimationMixer(root);
+  mixer.clipAction(dance).play();
+  return { root, bones, into, mixer, skins };
+}
+
+/// A dancer out of a costume and a skeleton: the costume's bodies, each
+/// put on the bone it is named for. The bodies of a bone that are of one
+/// look are drawn as one.
+function dancer(model, { root, bones, into: ways, mixer, skins }) {
   model.updateMatrixWorld(true);
   const pieces = new Map();
   const spot = new THREE.Vector3();
@@ -323,9 +384,8 @@ function dancer(model) {
   model.traverse((part) => {
     if (!part.isMesh) return;
     const bone = part.name.split("__")[0];
-    if (!bones[bone]) throw new Error(`${part.name} hangs from no bone`);
-    const [x, y, z] = RIG[bone].at;
-    into.makeTranslation(-x, -y, -z).multiply(part.matrixWorld);
+    if (!bones[bone]) throw new Error(`${part.name} hangs from no bone of this dancer`);
+    into.copy(ways[bone]).multiply(part.matrixWorld);
     upright.getNormalMatrix(into);
     // The model's numbers are packed small; these are plain ones, in the
     // bone's own space.
@@ -356,7 +416,24 @@ function dancer(model) {
       glows[material.name] = material;
     }
   }
-  return { root, bones, glows };
+  // Where something of the scene's can be put on a bone, by where it
+  // would be in the costume as that is drawn.
+  const frames = {};
+  const frame = (bone) => {
+    if (!frames[bone]) {
+      frames[bone] = new THREE.Group();
+      frames[bone].applyMatrix4(ways[bone]);
+      bones[bone].add(frames[bone]);
+    }
+    return frames[bone];
+  };
+  return { root, frame, glows, mixer, skins };
+}
+
+/// Put a dancer in the pose their dance has for `beats`.
+function danceAt(who, beats) {
+  who.mixer.setTime(beats);
+  who.root.rotation.y = who.turn;
 }
 
 // ── The scene ─────────────────────────────────────────────────────────────────
@@ -408,13 +485,14 @@ export async function start(stage) {
   // ── The props ──
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const textures = new THREE.TextureLoader();
-  const names = ["gazebo", "screen", "booth", "speaker", "trunk", ...new Set(Object.values(DANCERS).map(({ model }) => model))];
+  const names = ["gazebo", "screen", "booth", "speaker", "trunk", "body", ...new Set(Object.values(DANCERS).map(({ model }) => model))];
   const [stone, bumps, ...loaded] = await Promise.all([
     textures.loadAsync(new URL("tex/stone_color.webp", ASSETS).href),
     textures.loadAsync(new URL("tex/stone_normal.webp", ASSETS).href),
     ...names.map((name) => loader.loadAsync(new URL(`models/${name}.glb`, ASSETS).href)),
   ]);
   const models = Object.fromEntries(names.map((name, i) => [name, loaded[i].scene]));
+  const body = loaded[names.indexOf("body")];
   const shining = [];
   for (const name of ["gazebo", "screen", "booth", "speaker", "trunk"]) {
     models[name].traverse((part) => {
@@ -549,7 +627,8 @@ export async function start(stage) {
   // ── The dancers ──
   const dancers = {};
   for (const [id, { model, at, turn }] of Object.entries(DANCERS)) {
-    const made = dancer(models[model]);
+    const dance = body.animations.find(({ name }) => name === model);
+    const made = dancer(models[model], skeleton(body, WEAR[model], dance));
     made.root.position.fromArray(at);
     made.root.rotation.y = turn;
     made.turn = made.faces = turn;
@@ -558,17 +637,24 @@ export async function start(stage) {
     made.home = new THREE.Vector3().fromArray(at);
     made.at = made.home.clone();
     made.goal = made.home.clone();
-    made.dance = DANCES[model];
-    made.pose = pose();
     scene.add(made.root);
     dancers[id] = made;
+    // As they are on the first beat: what is measured of a dancer below
+    // is measured of them dancing. Skin is where its bones were when it
+    // was last drawn, so the bones are told.
+    danceAt(made, 0);
+    made.root.updateMatrixWorld(true);
+    for (const skin of made.skins) {
+      skin.skeleton.update();
+      skin.computeBoundingBox();
+    }
   }
   // The robot's chest is a spectrum: bars standing in the well cut for them.
   const BARS = 8;
   const bars = Array.from({ length: BARS }, (_, i) => {
     const bar = new THREE.Mesh(new THREE.BoxGeometry(0.034, 1, 0.012).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: TEAL.clone().lerp(GOLD, i / (BARS - 1)).multiplyScalar(2.2) }));
-    bar.position.set(-0.168 + i * 0.048, 1.3 - 0.14 - RIG.chest.at[1], 0.128);
-    dancers.visualizer.bones.chest.add(bar);
+    bar.position.set(-0.168 + i * 0.048, 1.3 - 0.14, 0.128);
+    dancers.visualizer.frame("chest").add(bar);
     return bar;
   });
   const levels = new Float32Array(32);
@@ -844,8 +930,7 @@ export async function start(stage) {
 
     // Everybody dances, each their own way, to the one beat.
     for (const [id, who] of Object.entries(dancers)) {
-      who.dance(who.pose, beats);
-      strike(who, who.pose);
+      danceAt(who, beats);
       who.at.lerp(who.goal, 1 - Math.exp(-dt * 3.2));
       // Out in front, they face whoever came up to them.
       who.turn += ((id === selected ? 0 : who.faces) - who.turn) * Math.min(1, dt * 4);

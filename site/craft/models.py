@@ -10,6 +10,11 @@ the screen, a palm's trunk) is surfaced by TextureCraft. Who dances is not:
 a dancer is a set of bodies named `BONE__PART`, which the scene hangs on a
 skeleton by the first half of the name (`JOINTS` says where each bone
 turns), and TextureCraft would make one body of them.
+
+A dancer is somebody in a costume. The somebody is not drawn here: every
+dancer has the body of `body.py`, a mannequin of skin over a skeleton, and
+`wear` says what it has on. What is drawn here is the costume alone, about
+that body as it stands.
 """
 
 from __future__ import annotations
@@ -69,10 +74,13 @@ LOOKS: dict[str, Look] = {
     "glow_flame": Look("#ffb347", roughness=0.5),
 }
 
-# Where each bone of a dancer turns, standing as it is drawn: arms hanging
-# a little out from the sides, feet together. The left side is the
-# dancer's own, which is +X. `build.py` writes these out for the scene
-# (`site/scene/rig.json`), which hangs the bodies on them.
+WRIST_L: Point = (285, 0, 860)
+ANKLE_L: Point = (105, 0, 90)
+# Where each bone of a dancer turns, standing as costumes are drawn about
+# them: arms hanging a little out from the sides, feet together. The left
+# side is the dancer's own, which is +X. `build.py` writes these out for
+# the scene (`site/scene/rig.json`), which lays each bone's bodies along
+# that bone of the body, however the body stands.
 JOINTS: dict[str, Point] = {
     "hips": (0, 0, 960),
     "chest": (0, 0, 1090),
@@ -85,14 +93,17 @@ JOINTS: dict[str, Point] = {
     "shin_l": (105, 0, 500),
     "leg_r": (-100, 0, 920),
     "shin_r": (-105, 0, 500),
+    "hand_l": WRIST_L,
+    "hand_r": (-WRIST_L[0], *WRIST_L[1:]),
+    "foot_l": ANKLE_L,
+    "foot_r": (-ANKLE_L[0], *ANKLE_L[1:]),
 }
 # Which bone each bone hangs from; the hips hang from nothing.
 PARENTS = {
     "chest": "hips", "head": "chest", "arm_l": "chest", "arm_r": "chest", "fore_l": "arm_l", "fore_r": "arm_r",
     "leg_l": "hips", "leg_r": "hips", "shin_l": "leg_l", "shin_r": "leg_r",
+    "hand_l": "fore_l", "hand_r": "fore_r", "foot_l": "shin_l", "foot_r": "shin_r",
 }
-WRIST_L: Point = (285, 0, 860)
-ANKLE_L: Point = (105, 0, 90)
 
 
 def bar(design: Design, name: str, start: Point, end: Point, radius: float, look: str) -> str:
@@ -222,36 +233,24 @@ def trunk() -> Design:
 # ── Who dances ────────────────────────────────────────────────────────
 
 
-def figure(d: Design, suit: str, glove: str | None = None, boot: str | None = None, girth: float = 1.0, torso: bool = True) -> None:
-    """Somebody in a suit that covers them: a trunk, arms and legs, with
-    no head. `girth` is how stout the suit is."""
-    g = girth
-    if torso:
-        d.ellipsoid("hips__pelvis", (185 * g, 135 * g, 150), JOINTS["hips"], suit)
-        d.ellipsoid("chest__torso", (212 * g, 140 * g, 300), (0, 0, 1275), suit)
-    for tag, side in (("l", 1), ("r", -1)):
-        shoulder, elbow, wrist = across(JOINTS["arm_l"], side), across(JOINTS["fore_l"], side), across(WRIST_L, side)
-        hip, knee, ankle = across(JOINTS["leg_l"], side), across(JOINTS["shin_l"], side), across(ANKLE_L, side)
-        d.sphere(f"arm_{tag}__shoulder", 80 * g, shoulder, suit)
-        bar(d, f"arm_{tag}__upper", shoulder, elbow, 62 * g, suit)
-        d.sphere(f"fore_{tag}__elbow", 61 * g, elbow, suit)
-        bar(d, f"fore_{tag}__lower", elbow, wrist, 53 * g, suit)
-        d.sphere(f"fore_{tag}__hand", 70, wrist, glove or suit)
-        d.sphere(f"leg_{tag}__hip", 92 * g, hip, suit)
-        bar(d, f"leg_{tag}__thigh", hip, knee, 88 * g, suit)
-        d.sphere(f"shin_{tag}__knee", 78 * g, knee, suit)
-        bar(d, f"shin_{tag}__lower", knee, ankle, 66 * g, suit)
-        d.ellipsoid(f"shin_{tag}__boot", (92, 158, 66), (ankle[0], -48, 66), boot or suit)
+def wear(d: Design, suit: str, joint: str | None = None, glove: str | None = None, boot: str | None = None, head: str | None = None) -> None:
+    """What the body has on (`body.py`): the look of its trunk and limbs,
+    of the joints between them, of its hands and of its feet. Its own head
+    is not drawn unless it is given a look: most costumes have one.
+
+    The costume is drawn about the dancer standing as `JOINTS` has them,
+    and the scene lays each bone's bodies along that bone of the body
+    (`BODY_BONES` in `scene/world.js`). What is held is named for the
+    hand, not the forearm: this body's wrists turn."""
+    d.worn = {"suit": suit, "joint": joint or suit, "glove": glove or suit, "boot": boot or suit, "head": head}
 
 
-def face(d: Design, skin: str, hair: str | None = "hair") -> None:
-    """A head with dark glasses on, and hair if it has any."""
-    d.cylinder("head__neck", 56, 90, base=(0, 0, 1480), look=skin)
-    d.sphere("head__skull", 150, (0, 0, 1660), skin)
-    d.box("head__shades", (262, 46, 62), (0, -128, 1682), "black")
-    d.sphere("head__nose", 22, (0, -150, 1640), skin)
-    if hair:
-        d.ellipsoid("head__hair", (158, 160, 110), (0, 22, 1735), hair)
+def shades(d: Design) -> None:
+    """Dark glasses, on the body's own head: its face is this far forward,
+    and this wide."""
+    d.box("head__shades", (184, 36, 46), (0, -104, 1712), "black")
+    for i, side in enumerate((1, -1)):
+        bar(d, f"head__arm_{i}", (side * 90, -100, 1716), (side * 92, 20, 1722), 7, "black")
 
 
 def upright(d: Design, name: str, major: float, minor: float, center: Point, look: str, towards: str = "Y") -> str:
@@ -265,7 +264,7 @@ def upright(d: Design, name: str, major: float, minor: float, center: Point, loo
 def dj() -> Design:
     """Who plays: an astronaut, with headphones on over the helmet."""
     d = Design()
-    figure(d, "spacesuit", glove="rubber", boot="rubber", girth=1.14)
+    wear(d, "spacesuit", joint="rubber", glove="rubber", boot="rubber")
     d.torus("head__collar", 150, 34, (0, 0, 1512), "rubber")
     d.sphere("head__helmet", 208, (0, 0, 1700), "spacesuit")
     d.ellipsoid("head__visor", (168, 120, 132), (0, -118, 1708), "visor")
@@ -274,9 +273,9 @@ def dj() -> Design:
         d.cylinder(f"head__cup_{tag}", 82, 64, base=(side * 196, 0, 1700), axis=[side, 0, 0], look="black")
         d.cylinder(f"head__ring_{tag}", 56, 10, base=(side * 258, 0, 1700), axis=[side, 0, 0], look="glow_teal")
     d.box("chest__pack", (400, 190, 480), (0, 190, 1300), "spacesuit")
-    d.box("chest__panel", (210, 60, 140), (0, -168, 1300), "rubber")
+    d.box("chest__panel", (210, 60, 140), (0, -150, 1300), "rubber")
     for i, look in enumerate(("glow_teal", "glow_gold", "glow_red")):
-        d.cylinder(f"chest__button_{i}", 20, 14, base=(-62 + i * 62, -206, 1320), axis="Y", look=look)
+        d.cylinder(f"chest__button_{i}", 20, 14, base=(-62 + i * 62, -188, 1320), axis="Y", look=look)
     for tag, side in (("l", 1), ("r", -1)):
         d.torus(f"fore_{tag}__cuff", 62, 16, across((278, 0, 930), side), "rubber")
         d.torus(f"shin_{tag}__cuff", 78, 18, across((105, 0, 190), side), "rubber")
@@ -287,23 +286,27 @@ def hires() -> Design:
     """Hi-Res audio: somebody in gold from neck to toe, with a gramophone's
     horn for a head and a record on their chest."""
     d = Design()
-    figure(d, "gold", glove="white", boot="black")
+    wear(d, "gold", joint="brass", glove="white", boot="black")
     d.cylinder("head__neck", 58, 150, base=(0, 0, 1470), look="brass")
     d.sphere("head__elbow", 78, (0, 0, 1640), "brass")
-    # The horn, drawn mouth up about Z, then tipped to sing at the floor.
+    # The horn, drawn mouth up about Z, then tipped forward. It is tipped
+    # less than it will be seen: who dances the Charleston looks down as
+    # they do, by up to 40°, and tipped further than 70° in all the horn
+    # hides the record.
     horn = [(0, 0), (52, 0), (70, 190), (130, 380), (270, 540), (455, 640), (470, 640), (470, 664), (262, 566), (112, 400), (46, 200), (0, 200)]
     d.revolve("head__horn", horn, "brass")
-    d.move("head__horn", axis=(1, 0, 0), angle=68, origin=(0, 0, 0))
+    d.move("head__horn", axis=(1, 0, 0), angle=30, origin=(0, 0, 0))
     d.move("head__horn", translate=(0, 0, 1640))
-    d.cylinder("chest__record", 160, 14, base=(0, -146, 1290), axis="Y", look="vinyl")
-    d.cylinder("chest__label", 54, 8, base=(0, -154, 1290), axis="Y", look="glow_gold")
+    # The record lies against the chest, which comes this far forward.
+    d.cylinder("chest__record", 160, 14, base=(0, -132, 1290), axis="Y", look="vinyl")
+    d.cylinder("chest__label", 54, 8, base=(0, -140, 1290), axis="Y", look="glow_gold")
     return d
 
 
 def videos() -> Design:
     """Music videos: a television for a head, aerial and all."""
     d = Design()
-    figure(d, "purple", glove="white", boot="black")
+    wear(d, "purple", glove="white", boot="black")
     d.cylinder("head__neck", 54, 110, base=(0, 0, 1470), look="black")
     d.box("head__set", (500, 380, 400), (0, 0, 1770), "tvcase")
     d.box("head__well", (370, 40, 290), (-40, -190, 1775), operation="cut", targets=["head__set"])
@@ -324,7 +327,7 @@ def gapless() -> Design:
     """Gapless and normalized: a spring from head to foot, one coil after
     another with nothing between them."""
     d = Design()
-    figure(d, "black", glove="white", boot="coil_b", girth=0.62)
+    wear(d, "black", glove="white", boot="coil_b")
     coil = ("coil_a", "coil_b")
     for i in range(3):
         d.torus(f"hips__coil_{i}", 172, 34, (0, 0, 880 + i * 62), coil[i % 2])
@@ -351,10 +354,13 @@ def gapless() -> Design:
 
 
 def visualizer() -> Design:
-    """The spectrum visualizer: a robot made of boxes. The bars on its
-    chest and along its head are the scene's, which keeps them moving: the
-    chest's stand in the well cut for them, 380 by 300 about (0, -138, 1300)."""
+    """The spectrum visualizer: a robot made of boxes, over a body of dark
+    metal. The bars on its chest are the scene's, which keeps them moving:
+    they stand in the well cut for them, 380 by 300 about (0, -138, 1300).
+    Each limb's box is drawn about the line of its bone, to lie along it
+    however the limb is held."""
     d = Design()
+    wear(d, "lead")
     d.box("hips__box", (390, 240, 210), (0, 0, 960), "robot")
     d.box("chest__box", (500, 290, 540), (0, 0, 1290), "robot")
     d.box("chest__well", (400, 40, 320), (0, -145, 1300), operation="cut", targets=["chest__box"])
@@ -367,15 +373,15 @@ def visualizer() -> Design:
     for i, x in enumerate((-196, 196)):
         d.cylinder(f"head__ear_{i}", 48, 50, base=(x - 25, 0, 1760), axis="X", look="lead")
     for tag, side in (("l", 1), ("r", -1)):
-        d.sphere(f"arm_{tag}__joint", 74, across((276, 0, 1440), side), "lead")
-        d.box(f"arm_{tag}__upper", (118, 128, 300), across((296, 0, 1280), side), "robot")
-        d.sphere(f"fore_{tag}__joint", 58, across((300, 0, 1120), side), "lead")
-        d.box(f"fore_{tag}__lower", (106, 116, 270), across((304, 0, 975), side), "robot")
-        d.box(f"fore_{tag}__claw", (128, 128, 96), across((306, 0, 810), side), "lead")
-        d.box(f"leg_{tag}__thigh", (158, 170, 400), across((105, 0, 715), side), "robot")
-        d.sphere(f"shin_{tag}__joint", 70, across((105, 0, 500), side), "lead")
-        d.box(f"shin_{tag}__lower", (146, 158, 370), across((105, 0, 295), side), "robot")
-        d.box(f"shin_{tag}__foot", (176, 300, 96), across((105, -52, 48), side), "lead")
+        d.box(f"arm_{tag}__upper", (118, 128, 250), across((240, 0, 1262), side), "robot")
+        d.sphere(f"fore_{tag}__joint", 58, across(JOINTS["fore_l"], side), "lead")
+        d.box(f"fore_{tag}__lower", (106, 116, 230), across((274, 0, 990), side), "robot")
+        # A mitt, with the hand inside it.
+        d.box(f"hand_{tag}__claw", (124, 124, 230), across((285, 0, 760), side), "lead")
+        d.box(f"leg_{tag}__thigh", (158, 170, 340), across((102, 0, 715), side), "robot")
+        d.sphere(f"shin_{tag}__joint", 70, across(JOINTS["shin_l"], side), "lead")
+        d.box(f"shin_{tag}__lower", (146, 158, 340), across((105, 0, 300), side), "robot")
+        d.box(f"foot_{tag}__foot", (150, 310, 110), across((105, -62, 55), side), "lead")
     return d
 
 
@@ -383,7 +389,7 @@ def lyrics() -> Design:
     """Synced lyrics: a microphone for a head, in a red velvet suit and a
     bow tie. The words over it are the scene's."""
     d = Design()
-    figure(d, "velvet", glove="white", boot="black")
+    wear(d, "velvet", glove="white", boot="black")
     d.cone("head__handle", 64, 230, base=(0, 0, 1470), top=96, look="black")
     d.torus("head__collar", 118, 24, (0, 0, 1712), "chrome")
     d.sphere("head__grille", 196, (0, 0, 1846), "mesh")
@@ -399,7 +405,7 @@ def discovery() -> Design:
     """Discovery: a diver out of the deep, in a brass helmet with a window
     on every side, a lamp in hand."""
     d = Design()
-    figure(d, "canvas", glove="rubber", boot="lead", girth=1.1)
+    wear(d, "canvas", glove="rubber", boot="lead")
     d.ellipsoid("chest__corselet", (300, 200, 120), (0, 0, 1462), "brass")
     d.torus("head__collar", 160, 32, (0, 0, 1530), "brass")
     d.sphere("head__helmet", 218, (0, 0, 1706), "brass")
@@ -415,9 +421,9 @@ def discovery() -> Design:
         d.torus(f"fore_{tag}__cuff", 62, 15, across((279, 0, 925), side), "brass")
     # The lamp hangs from the left hand.
     hand = WRIST_L
-    d.cylinder("fore_l__lamp_cap", 62, 26, base=(hand[0], -20, hand[2] - 110), look="brass")
-    d.cylinder("fore_l__lamp", 54, 130, base=(hand[0], -20, hand[2] - 240), look="glow_gold")
-    d.cylinder("fore_l__lamp_foot", 62, 26, base=(hand[0], -20, hand[2] - 266), look="brass")
+    d.cylinder("hand_l__lamp_cap", 62, 26, base=(hand[0], -20, hand[2] - 110), look="brass")
+    d.cylinder("hand_l__lamp", 54, 130, base=(hand[0], -20, hand[2] - 240), look="glow_gold")
+    d.cylinder("hand_l__lamp_foot", 62, 26, base=(hand[0], -20, hand[2] - 266), look="brass")
     return d
 
 
@@ -425,11 +431,13 @@ def library() -> Design:
     """The library, and search: a jukebox to wear, records showing through
     its window, and a magnifying glass to find the one wanted."""
     d = Design()
-    figure(d, "denim", glove="skin_b", boot="black")
-    face(d, "skin_b")
-    d.ellipsoid("head__quiff", (120, 150, 86), (0, -70, 1800), "hair")
-    # The cabinet: a box with a round top, worn from the knees to the neck.
-    d.box("chest__cabinet", (580, 340, 470), (0, 0, 1005), "jukebox")
+    wear(d, "denim", glove="skin_b", boot="black", head="skin_b")
+    shades(d)
+    d.ellipsoid("head__hair", (96, 118, 62), (0, 14, 1792), "hair")
+    d.ellipsoid("head__quiff", (74, 96, 50), (0, -62, 1822), "hair")
+    # The cabinet: a box with a round top, worn from the hips to the neck,
+    # so that the legs are free of it.
+    d.box("chest__cabinet", (580, 340, 310), (0, 0, 1085), "jukebox")
     d.cylinder("chest__arch", 290, 340, base=(0, -170, 1240), axis="Y", look="jukebox")
     d.join("chest__cabinet", "chest__arch")
     d.cylinder("chest__well", 205, 60, base=(0, -200, 1255), axis="Y", operation="cut", targets=["chest__cabinet"])
@@ -441,46 +449,42 @@ def library() -> Design:
     for i, (reach, look) in enumerate(((268, "glow_pink"), (228, "glow_teal"))):
         arc = [(reach * math.cos(math.radians(a)), 1250 + reach * math.sin(math.radians(a))) for a in range(-20, 201, 20)]
         d.pipe(f"chest__tube_{i}", "XZ", arc, 30, offset=-184, smooth=True, look=look)
-    for i in range(5):
-        d.box(f"chest__slat_{i}", (420, 22, 26), (0, -172, 810 + i * 44), "gold")
+    for i in range(2):
+        d.box(f"chest__slat_{i}", (420, 22, 26), (0, -172, 958 + i * 44), "gold")
     # The glass, held in the right hand.
     hand = across(WRIST_L, -1)
-    bar(d, "fore_r__handle", (hand[0], -30, hand[2] + 20), (hand[0], -70, hand[2] - 190), 17, "black")
-    upright(d, "fore_r__rim", 112, 15, (hand[0], -90, hand[2] - 300), "chrome")
-    d.cylinder("fore_r__lens", 104, 8, base=(hand[0], -94, hand[2] - 300), axis="Y", look="window")
+    bar(d, "hand_r__handle", (hand[0], -30, hand[2] + 20), (hand[0], -70, hand[2] - 190), 17, "black")
+    upright(d, "hand_r__rim", 112, 15, (hand[0], -90, hand[2] - 300), "chrome")
+    d.cylinder("hand_r__lens", 104, 8, base=(hand[0], -94, hand[2] - 300), axis="Y", look="window")
     return d
 
 
 def mpris() -> Design:
-    """Media keys and MPRIS: a key off a keyboard, play and pause on it,
-    with the keys for the track before and the track after as gloves."""
+    """Media keys and MPRIS: somebody in a cap, wearing a key off a
+    keyboard with play and pause on it. The key is no wider than they are
+    and stops above the hips, so that arms and legs are free of it; the
+    keys for the track before and the track after light up on the wrists."""
     d = Design()
-    figure(d, "tights", glove="keydark", boot="keydark")
-    face(d, "skin_a", hair=None)
-    d.ellipsoid("head__cap", (160, 162, 96), (0, 12, 1752), "keydark")
-    d.box("head__peak", (230, 150, 18), (0, -170, 1716), "keydark")
-    d.box("chest__key", (660, 300, 660), (0, 0, 1150), "key")
-    d.fillet("chest__key", [(330, 0, 1480), (-330, 0, 1480), (330, 0, 820), (-330, 0, 820)], 90)
-    d.box("chest__dish", (560, 24, 560), (0, -150, 1150), operation="cut", targets=["chest__key"])
-    face_y = -138
-    d.extrude("chest__play", "facing", [(-175, 1010), (-175, 1290), (45, 1150)], 16, offset=face_y, look="glow_teal")
-    d.extrude("chest__pause_a", "facing", [(85, 1010), (140, 1010), (140, 1290), (85, 1290)], 16, offset=face_y, look="glow_teal")
-    d.extrude("chest__pause_b", "facing", [(180, 1010), (235, 1010), (235, 1290), (180, 1290)], 16, offset=face_y, look="glow_teal")
+    wear(d, "tights", glove="skin_a", boot="keydark", head="skin_a")
+    shades(d)
+    d.ellipsoid("head__cap", (98, 122, 66), (0, 12, 1784), "keydark")
+    d.box("head__peak", (150, 110, 12), (0, -128, 1768), "keydark")
+    d.box("chest__key", (360, 330, 440), (0, 10, 1235), "key")
+    d.fillet("chest__key", [(180, 10, 1455), (-180, 10, 1455), (180, 10, 1015), (-180, 10, 1015)], 60)
+    d.box("chest__dish", (300, 24, 380), (0, -155, 1235), operation="cut", targets=["chest__key"])
+    face_y = -143
+    d.extrude("chest__play", "facing", [(-110, 1150), (-110, 1320), (25, 1235)], 14, offset=face_y, look="glow_teal")
+    d.extrude("chest__pause_a", "facing", [(50, 1150), (82, 1150), (82, 1320), (50, 1320)], 14, offset=face_y, look="glow_teal")
+    d.extrude("chest__pause_b", "facing", [(104, 1150), (136, 1150), (136, 1320), (104, 1320)], 14, offset=face_y, look="glow_teal")
     for tag, side in (("l", 1), ("r", -1)):
-        hand = across(WRIST_L, side)
-        d.box(f"fore_{tag}__key", (200, 200, 170), (hand[0], 0, hand[2] - 30), "keydark")
-        front, z = -100, hand[2] - 30
-        # Two arrowheads pointing away from the body: before, and after.
-        for i in range(2):
-            x = hand[0] + side * (-62 + i * 62)
-            d.extrude(f"fore_{tag}__arrow_{i}", "facing", [(x, z - 52), (x, z + 52), (x + side * 58, z)], 12, offset=front, look="glow_gold")
+        d.torus(f"fore_{tag}__band", 56, 15, across((281, 0, 905), side), "glow_gold")
     return d
 
 
 def instant() -> Design:
     """Instant start: a rocket with somebody in it, already lit."""
     d = Design()
-    figure(d, "silver", glove="rocketred", boot="rocketred", torso=False)
+    wear(d, "silver", glove="rocketred", boot="rocketred")
     hull = [(0, 830), (236, 830), (262, 1080), (256, 1480), (212, 1780), (0, 1780)]
     d.revolve("chest__hull", hull, "rocket")
     nose = [(0, 1780), (216, 1780), (150, 1980), (70, 2130), (0, 2190)]
@@ -501,6 +505,7 @@ def instant() -> Design:
 
 # The props TextureCraft surfaces, and the dancers, which it does not.
 STILL = {"gazebo": gazebo, "booth": booth, "speaker": speaker, "screen": screen, "trunk": trunk}
+# Every one of them wears the body (`wear`).
 DANCERS = {
     "dj": dj, "hires": hires, "videos": videos, "gapless": gapless, "visualizer": visualizer,
     "lyrics": lyrics, "discovery": discovery, "library": library, "mpris": mpris, "instant": instant,

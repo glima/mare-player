@@ -6,7 +6,8 @@ file of bare bodies. TextureCraft unwraps it, bakes its mesh maps and lays a
 material over each look, and glTF Transform packs the result for the web.
 A prop whose bodies move apart from each other (a dancer) skips TextureCraft,
 which would make one body of them: its looks are plain colours (`finish`).
-`build.py` drives it; `models.py` holds the props.
+`build.py` drives it; `models.py` holds the props, and `body.py` the one
+thing here that is not a script: the body the dancers have under theirs.
 
 As the Avestruz website's `site/craft/craft.py`, with `finish` added.
 
@@ -51,6 +52,9 @@ class Design:
     commands: list[dict] = field(default_factory=list)
     sketches: int = 0
     looks: dict[str, list[str]] = field(default_factory=dict)
+    # For a dancer whose costume is worn on the body (`body.py`): the look
+    # of each part of that body, or None where the costume is in its place.
+    worn: dict[str, str | None] = field(default_factory=dict)
 
     def run(self, command: str, **params) -> None:
         self.commands.append({"command": command, "params": {k: v for k, v in params.items() if v is not None}})
@@ -279,14 +283,15 @@ def finish(looks: dict[str, Look], bare: Path, finished: Path) -> None:
     finished.write_bytes(struct.pack("<4sII", magic, version, 20 + len(text) + len(rest)) + struct.pack("<II", len(text), kind) + text + rest)
 
 
-def pack(transform: str, textured: Path, packed: Path, largest: int, error: float = 0.003) -> None:
-    """glTF Transform: fewer triangles where nothing is lost for it,
-    meshopt-compressed geometry and WebP textures. `error` is how far a
-    body's surface may move for it, as a part of the body's own size."""
+def pack(transform: str, textured: Path, packed: Path, largest: int, error: float = 0.003, simplify: bool = True) -> None:
+    """glTF Transform: fewer triangles where nothing is lost for it
+    (unless `simplify` is off), meshopt-compressed geometry and WebP
+    textures. `error` is how far a body's surface may move for it, as a
+    part of the body's own size."""
     call(
         transform, "optimize", str(textured), str(packed),
         "--compress", "meshopt", "--texture-compress", "webp", "--texture-size", str(largest),
-        "--simplify", "true", "--simplify-error", str(error),
+        "--simplify", "true" if simplify else "false", "--simplify-error", str(error),
         "--join", "false", "--flatten", "false", "--palette", "false", "--instance", "false",
     )
 
