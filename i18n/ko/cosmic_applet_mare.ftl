@@ -222,6 +222,7 @@ stats-dives = 가장 깊이 빠진 날
 stats-forgotten = 잊혀진 즐겨찾기
 stats-top-artists = 인기 아티스트
 stats-top-albums = 인기 앨범
+stats-top-genres = 인기 장르
 stats-sources = 재생 출처
 stats-skipped = 가장 많이 건너뛴 곡
 stats-not-favorites = 자주 재생하지만 즐겨찾기에 없는 곡

@@ -231,6 +231,7 @@ stats-dives = Plongées les plus profondes
 stats-forgotten = Favoris oubliés
 stats-top-artists = Artistes les plus écoutés
 stats-top-albums = Albums les plus écoutés
+stats-top-genres = Genres les plus écoutés
 stats-sources = Écouté depuis
 stats-skipped = Les plus passés
 stats-not-favorites = Souvent écoutés, pas en favoris

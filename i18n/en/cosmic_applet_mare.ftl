@@ -231,6 +231,7 @@ stats-dives = Deepest dives
 stats-forgotten = Forgotten favorites
 stats-top-artists = Top artists
 stats-top-albums = Top albums
+stats-top-genres = Top genres
 stats-sources = Played from
 stats-skipped = Most skipped
 stats-not-favorites = Played often, not in favorites

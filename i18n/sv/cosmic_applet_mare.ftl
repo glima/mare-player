@@ -231,6 +231,7 @@ stats-dives = Djupaste dyken
 stats-forgotten = Bortglömda favoriter
 stats-top-artists = Toppartister
 stats-top-albums = Toppalbum
+stats-top-genres = Toppgenrer
 stats-sources = Spelat från
 stats-skipped = Mest överhoppade
 stats-not-favorites = Ofta spelade, inte favoriter

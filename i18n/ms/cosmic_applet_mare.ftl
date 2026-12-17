@@ -222,6 +222,7 @@ stats-dives = Selaman paling dalam
 stats-forgotten = Kegemaran yang dilupakan
 stats-top-artists = Artis teratas
 stats-top-albums = Album teratas
+stats-top-genres = Genre teratas
 stats-sources = Dimainkan dari
 stats-skipped = Paling kerap dilangkau
 stats-not-favorites = Kerap dimainkan, bukan kegemaran

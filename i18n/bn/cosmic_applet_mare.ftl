@@ -228,6 +228,7 @@ stats-dives = গভীরতম ডুব
 stats-forgotten = ভুলে যাওয়া প্রিয়
 stats-top-artists = শীর্ষ শিল্পী
 stats-top-albums = শীর্ষ অ্যালবাম
+stats-top-genres = শীর্ষ ঘরানা
 stats-sources = যেখান থেকে বাজানো
 stats-skipped = সবচেয়ে বেশি এড়িয়ে যাওয়া
 stats-not-favorites = প্রায়ই বাজানো, কিন্তু প্রিয় নয়

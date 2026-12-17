@@ -48,6 +48,9 @@ pub enum Message {
     PlayHistoryLoaded(Vec<crate::tidal::play_history::HistoryEntry>),
     /// The database has counted the stats the stats view asked for.
     StatsLoaded(crate::cache::plays::PlayStats),
+    /// The genres of the tracks played, as far as they are known now:
+    /// those kept from before, and those TIDAL was just asked for.
+    TrackGenresLoaded(crate::tidal::play_stats::TrackGenres),
     /// Configuration was updated
     UpdateConfig(Config),
 

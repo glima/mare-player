@@ -14,6 +14,7 @@
 //! each title is the artist and the plays or skips that ranked the track.
 //! The other lists are of artists, albums, and what was played from, a
 //! page of rows each, and their rows open the page of what they name.
+//! The genres have no page to open, and their rows are not pressed.
 
 use std::sync::Arc;
 
@@ -37,6 +38,9 @@ const CHART_HEIGHT: f32 = 56.0;
 
 /// How see-through the bars are, but for the busiest hour's.
 const QUIET_BAR_ALPHA: f32 = 0.4;
+
+/// The space around what is in a row of the stats, in pixels.
+const STATS_ROW_PADDING: u16 = 6;
 
 /// A section's heading.
 fn heading<'a>(title: String) -> Element<'a, Message> {
@@ -103,6 +107,7 @@ pub(crate) fn list_title(list: StatsList) -> String {
         StatsList::MostPlayed => fl!("stats-most-played"),
         StatsList::TopArtists => fl!("stats-top-artists"),
         StatsList::TopAlbums => fl!("stats-top-albums"),
+        StatsList::Genres => fl!("stats-top-genres"),
         StatsList::Explored => fl!("stats-explored"),
         StatsList::Dives => fl!("stats-dives"),
         StatsList::Sources => fl!("stats-sources"),
@@ -120,6 +125,7 @@ fn list_icon(list: StatsList) -> &'static str {
         StatsList::MostPlayed | StatsList::Skipped | StatsList::NotFavorites => "audio-x-generic-symbolic",
         StatsList::TopArtists | StatsList::Explored | StatsList::Dives | StatsList::NotFollowed => "system-users-symbolic",
         StatsList::TopAlbums => "media-optical-symbolic",
+        StatsList::Genres => "emblem-music-symbolic",
         StatsList::Sources => "folder-music-symbolic",
         StatsList::Forgotten => "emblem-favorite-symbolic",
     }
@@ -157,6 +163,7 @@ fn list_leader(stats: &ListeningStats, list: StatsList) -> Option<(Option<&str>,
         StatsList::TopAlbums => {
             stats.top_albums.first().map(|album| (album.cover_url.as_deref(), counted(&album.title, plays(album.plays))))
         }
+        StatsList::Genres => stats.top_genres.first().map(|genre| (None, counted(&genre.name, plays(genre.plays)))),
         StatsList::Sources => {
             stats.sources.first().map(|source| (source.cover_url.as_deref(), counted(&source.name, plays(source.plays))))
         }
@@ -180,8 +187,28 @@ fn list_leader(stats: &ListeningStats, list: StatsList) -> Option<(Option<&str>,
 }
 
 impl AppModel {
-    /// A row of two lines beside a cover, that says `on_press`: what every
-    /// row of the stats is, but the tracks'.
+    /// Two lines beside a cover, or beside `icon` where there is none:
+    /// what is in every row of the stats, but the tracks'.
+    fn stats_row_content<'a>(
+        &self,
+        cover_url: Option<&str>,
+        icon: &'static str,
+        name: String,
+        says: String,
+    ) -> Element<'a, Message> {
+        widget::Row::new()
+            .push(build_thumbnail(&self.loaded_images, cover_url, icon))
+            .push(fading_text_column(vec![
+                text(name).size(13).wrapping(Wrapping::None).into(),
+                text(says).size(11).wrapping(Wrapping::None).into(),
+            ]))
+            .spacing(8)
+            .align_y(Alignment::Center)
+            .width(Length::Fill)
+            .into()
+    }
+
+    /// A row of the stats that says `on_press`.
     fn stats_row<'a>(
         &self,
         cover_url: Option<&str>,
@@ -190,17 +217,7 @@ impl AppModel {
         says: String,
         on_press: Message,
     ) -> Element<'a, Message> {
-        let row = widget::Row::new()
-            .push(build_thumbnail(&self.loaded_images, cover_url, icon))
-            .push(fading_text_column(vec![
-                text(name).size(13).wrapping(Wrapping::None).into(),
-                text(says).size(11).wrapping(Wrapping::None).into(),
-            ]))
-            .spacing(8)
-            .align_y(Alignment::Center)
-            .width(Length::Fill);
-
-        list_item(row, on_press, 6)
+        list_item(self.stats_row_content(cover_url, icon, name, says), on_press, STATS_ROW_PADDING)
     }
 
     /// Render the listening stats view: the totals, the hours, and a row
@@ -329,6 +346,14 @@ impl AppModel {
                     let says = counted(&album.artist_name, plays(album.plays));
                     let open = Message::ShowAlbumDetailById(album.album_id.clone());
                     rows = rows.push(self.stats_row(album.cover_url.as_deref(), icon, album.title.clone(), says, open));
+                }
+            }
+            // A genre has no page: its row says what it is and opens nothing.
+            StatsList::Genres => {
+                for genre in &stats.top_genres {
+                    let says = format!("{} · {}", plays(genre.plays), tracks(genre.tracks));
+                    let row = self.stats_row_content(None, icon, genre.name.clone(), says);
+                    rows = rows.push(container(row).padding(STATS_ROW_PADDING).width(Length::Fill));
                 }
             }
             StatsList::Sources => {
@@ -488,8 +513,13 @@ mod tests {
             db.put_play_length("played-5", 9_500 + skip, 1_000).await;
         }
         recount(&mut app, &db).await;
-        let all_but_one: Vec<StatsList> = StatsList::ALL.into_iter().filter(|list| *list != StatsList::NotFollowed).collect();
-        assert_eq!(lists(&app), all_but_one);
+        let all_but = |missing: &[StatsList]| -> Vec<StatsList> {
+            StatsList::ALL.into_iter().filter(|list| !missing.contains(list)).collect()
+        };
+        assert_eq!(lists(&app), all_but(&[StatsList::Genres, StatsList::NotFollowed]));
+        // The genres are TIDAL's to name: their row is there once it has.
+        app.handle_track_genres_loaded([("played-3".to_string(), Some("Krautrock".to_string()))].into());
+        assert_eq!(lists(&app), all_but(&[StatsList::NotFollowed]));
         drop(app.handle_profiles_loaded(Ok(vec![crate::tidal::models::Artist { id: "air".into(), ..Default::default() }])));
         assert_eq!(lists(&app), StatsList::ALL);
 
@@ -555,6 +585,7 @@ mod tests {
         }
         drop(app.handle_profiles_loaded(Ok(vec![crate::tidal::models::Artist { id: "air".into(), ..Default::default() }])));
         recount(&mut app, &db).await;
+        app.handle_track_genres_loaded([("played-0".to_string(), Some("Krautrock".to_string()))].into());
         let mut opened = |list: StatsList| -> Vec<String> {
             app.handle_show_stats_list(list);
             let mut opened: Vec<String> = presses_down(&app, 120.0)
@@ -576,6 +607,8 @@ mod tests {
             assert_eq!(opened(artists), ["artist can"], "{artists:?}");
         }
         assert_eq!(opened(StatsList::TopAlbums), ["album tago"]);
+        // A genre has no page: its rows are there, and say nothing.
+        assert_eq!(opened(StatsList::Genres), [] as [&str; 0]);
         // What was played from a track's radio has no page to open.
         assert_eq!(
             opened(StatsList::Sources),

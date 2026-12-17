@@ -231,6 +231,7 @@ stats-dives = Tiefste Tauchgänge
 stats-forgotten = Vergessene Favoriten
 stats-top-artists = Top-Künstler
 stats-top-albums = Top-Alben
+stats-top-genres = Top-Genres
 stats-sources = Abgespielt aus
 stats-skipped = Am häufigsten übersprungen
 stats-not-favorites = Oft gespielt, kein Favorit

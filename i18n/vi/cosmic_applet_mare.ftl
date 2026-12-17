@@ -222,6 +222,7 @@ stats-dives = Những lần đắm chìm sâu nhất
 stats-forgotten = Bài yêu thích bị lãng quên
 stats-top-artists = Nghệ sĩ hàng đầu
 stats-top-albums = Album hàng đầu
+stats-top-genres = Thể loại hàng đầu
 stats-sources = Phát từ
 stats-skipped = Bỏ qua nhiều nhất
 stats-not-favorites = Phát nhiều, chưa yêu thích

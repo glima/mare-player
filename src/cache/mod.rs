@@ -6,7 +6,9 @@
 //!
 //! * **view-state cache** — the last-seen row model of each view, so navigation
 //!   paints instantly from cache and then upserts when the network responds
-//!   (stale-while-revalidate);
+//!   (stale-while-revalidate); and, under a key of their own, the genres of
+//!   the tracks played, which TIDAL is asked for once
+//!   ([`crate::tidal::play_stats`]);
 //! * **image cache** — artwork blobs (replacing the on-disk image partition);
 //! * **the plays** — what was played in this player: a row per track and a
 //!   row per play, from which the history and the stats are read

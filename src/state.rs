@@ -592,6 +592,13 @@ pub struct AppModel {
     /// ([`AppModel::load_stats`]), with the lists that set the plays
     /// against the collection added. `None` until the first answer.
     pub(crate) listening_stats: Option<ListeningStats>,
+    /// The genres of the tracks played, as far as TIDAL was asked: what
+    /// the stats' genres are counted from. Empty until the stats are
+    /// first opened ([`AppModel::load_track_genres`]).
+    pub(crate) track_genres: crate::tidal::play_stats::TrackGenres,
+    /// Whether the genres are being asked for, so that they are not
+    /// asked for twice at once.
+    pub(crate) track_genres_loading: bool,
     /// For the list of the stats on show, if it ranks tracks: what is said
     /// under each track's title, its artist and what ranked it, in the
     /// order of [`track_list_arc`](Self::track_list_arc).

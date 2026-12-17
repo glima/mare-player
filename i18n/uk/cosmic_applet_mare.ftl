@@ -232,6 +232,7 @@ stats-dives = Найглибші занурення
 stats-forgotten = Забуте улюблене
 stats-top-artists = Топ виконавців
 stats-top-albums = Топ альбомів
+stats-top-genres = Топ жанрів
 stats-sources = Звідки відтворювалось
 stats-skipped = Найчастіше пропускані
 stats-not-favorites = Часто слухаєте, але не в улюблених

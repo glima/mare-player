@@ -222,6 +222,7 @@ stats-dives = 最も没頭した日
 stats-forgotten = 忘れられたお気に入り
 stats-top-artists = トップアーティスト
 stats-top-albums = トップアルバム
+stats-top-genres = トップジャンル
 stats-sources = 再生元
 stats-skipped = 最もスキップした曲
 stats-not-favorites = よく再生するがお気に入りでない曲

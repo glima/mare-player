@@ -109,6 +109,8 @@ impl cosmic::Application for AppModel {
             user_profile: None,
             play_history,
             listening_stats: None,
+            track_genres: Default::default(),
+            track_genres_loading: false,
             stats_list_notes: None,
             picked_track_id: None,
             track_list_arc: Arc::from([]),
@@ -1054,6 +1056,10 @@ impl cosmic::Application for AppModel {
             }
             Message::StatsLoaded(rows) => {
                 self.handle_stats_loaded(rows);
+                self.load_track_genres()
+            }
+            Message::TrackGenresLoaded(genres) => {
+                self.handle_track_genres_loaded(genres);
                 Task::none()
             }
 

@@ -243,6 +243,7 @@ stats-dives = أعمق الغوصات
 stats-forgotten = مفضلات منسية
 stats-top-artists = أفضل الفنانين
 stats-top-albums = أفضل الألبومات
+stats-top-genres = أفضل الأنواع الموسيقية
 stats-sources = تم التشغيل من
 stats-skipped = الأكثر تخطيًا
 stats-not-favorites = تُشغَّل كثيرًا وليست في المفضلة

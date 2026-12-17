@@ -222,6 +222,7 @@ stats-dives = 沉浸最深的日子
 stats-forgotten = 被遗忘的收藏
 stats-top-artists = 热门艺术家
 stats-top-albums = 热门专辑
+stats-top-genres = 热门流派
 stats-sources = 播放来源
 stats-skipped = 跳过最多
 stats-not-favorites = 常听但未收藏

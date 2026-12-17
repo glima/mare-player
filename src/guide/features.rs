@@ -186,7 +186,9 @@
 //!
 //! What the plays add up to, counted by the database on this machine each
 //! time the view is opened. A streaming service counts such things on its
-//! servers; here nothing is sent anywhere to do it.
+//! servers; here nothing is sent anywhere to do it, with one exception:
+//! TIDAL is asked for the [genres](#the-genres) of the tracks played, by
+//! their ids.
 //!
 //! The view itself is short:
 //!
@@ -204,6 +206,8 @@
 //! - **Most played:** the tracks played most often, once any was played
 //!   twice, each with its plays.
 //! - **Top artists** and **Top albums:** those played most often.
+//! - **Top genres:** the genres played most often, each with its plays
+//!   and how many tracks they were of ([below](#the-genres)).
 //! - **Played from:** the albums, playlists, mixes and artists' pages
 //!   that the most plays were started from. What was played from the
 //!   favourites, the history, search or a track's radio is not here.
@@ -222,7 +226,8 @@
 //!   those never played here first. This one is listed whole.
 //!
 //! A list of tracks plays from the row pressed and has a shuffle button;
-//! a row of any other list opens the page of what it names. The last
+//! a row of any other list opens the page of what it names, but a genre's,
+//! which has no page. The last
 //! three lists set the plays against the collection, which is TIDAL's:
 //! with no favourite tracks, or nobody followed, there is nothing to set
 //! them against, and the list is not there.
@@ -232,14 +237,31 @@
 //! ([`listen_counts`](crate::tidal::play_reporter::listen_counts)), and all
 //! but the hours listened and the most skipped count by it. Hours and days
 //! are those of the time zone each play was heard in. What was played in
-//! TIDAL's own apps is not known here, nor is a track's genre, which
-//! TIDAL does not send with it. What each number means is in
+//! TIDAL's own apps is not known here. What each number means is in
 //! [`crate::tidal::play_stats`], and the queries that count them in
 //! [`crate::cache::plays`].
 //!
 //! The stats are counted when the view is opened from the menu, and again
 //! when it or one of its lists is come back to: not while a list is on
 //! show, so that a row does not leave from under the pointer.
+//!
+//! ## The genres
+//!
+//! TIDAL does not send a track's genre with the track. So when the stats
+//! are counted, the genres of the tracks played that are not known yet
+//! are asked for, twenty tracks to a request, one request after the other
+//! ([`AppModel::load_track_genres`]); the row of the genres is there once
+//! the answers are. What was answered is kept with the cached views, so a
+//! track is asked about once: opening the stats for the first time with a
+//! long history asks for all of it, and later only for what was played
+//! since. Kept there, the genres can be evicted like any cached view, and
+//! are then asked for again.
+//!
+//! TIDAL names several genres for many tracks. A track counts for the
+//! first, which is the one it looks to be filed under; the others stray
+//! far. A track TIDAL names no genre for counts for none, and so does a
+//! video. The names are TIDAL's, in English. Nobody signed in, or no
+//! network: no genres, and the rest of the stats as ever.
 //!
 //! *Code:* [`AppModel::view_stats`], [`AppModel::view_stats_list`],
 //! [`AppModel::load_stats`],

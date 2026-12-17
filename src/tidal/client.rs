@@ -18,9 +18,10 @@ use super::models::{
     FeedItem, Mix, PageLink, Playlist, SearchCategory, SearchResults, StreamQuality, Track, TrackCredits, TrackLyrics,
     tidal_cover_url, tidal_promo_image_url,
 };
+use super::play_stats::TrackGenres;
 use base64::{Engine, engine::general_purpose};
 use serde::Deserialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use tidlers::client::api::events::PlaybackReporter;
 use tidlers::client::models::collection::album::CollectionFavoriteAlbumsResponse;
@@ -503,6 +504,31 @@ fn list_mixes(items: impl IntoIterator<Item = HomeListItem>) -> impl Iterator<It
         HomeListItem::Mix(mix) => Some(mix.data),
         _ => None,
     })
+}
+
+/// How many tracks one request for genres may ask about: more, and TIDAL
+/// refuses it.
+pub const GENRES_PER_REQUEST: usize = 20;
+
+/// The first genre of each track in an answer of TIDAL's newer API to
+/// `/tracks?include=genres`, by the track's id: `None` for a track with
+/// none. The tracks (`data`) name their genres by id, in TIDAL's order;
+/// the names are apart (`included`).
+fn first_genres(answer: &serde_json::Value) -> TrackGenres {
+    let listed = |key: &str| answer.get(key).and_then(|list| list.as_array()).map(Vec::as_slice).unwrap_or_default();
+    let text = |of: &serde_json::Value, path: &str| of.pointer(path).and_then(|value| value.as_str().map(str::to_string));
+    let names: HashMap<String, String> = listed("included")
+        .iter()
+        .filter(|resource| text(resource, "/type").as_deref() == Some("genres"))
+        .filter_map(|genre| Some((text(genre, "/id")?, text(genre, "/attributes/genreName")?)))
+        .collect();
+    listed("data")
+        .iter()
+        .filter_map(|track| {
+            let first = text(track, "/relationships/genres/data/0/id");
+            Some((text(track, "/id")?, first.and_then(|id| names.get(&id).cloned())))
+        })
+        .collect()
 }
 
 impl Default for TidalAppClient {
@@ -2590,6 +2616,31 @@ impl TidalAppClient {
         Ok(activities)
     }
 
+    /// The genre of each of these tracks: one request to TIDAL's newer
+    /// API, which answers for [`GENRES_PER_REQUEST`] tracks at most. Every
+    /// track asked about is in the answer, with `None` if TIDAL names no
+    /// genre for it or does not know it.
+    pub async fn get_track_genres(&self, track_ids: &[String]) -> TidalResult<TrackGenres> {
+        self.ensure_valid_token().await?;
+        debug!("Asking for the genres of {} tracks", track_ids.len());
+
+        let client_guard = self.client.lock().await;
+        let client = client_guard.as_ref().ok_or(TidalError::NotAuthenticated)?;
+        let country = client.user_info.as_ref().map(|user| user.country_code.clone()).ok_or(TidalError::NotAuthenticated)?;
+        let ids = track_ids.join(",");
+        let answer = client
+            .openapi_get_tracks(&[("countryCode", country.as_str()), ("filter[id]", ids.as_str()), ("include", "genres")])
+            .await
+            .map_err(|e| TidalError::RequestFailed(format!("track genres: {e:?}")))?;
+        drop(client_guard);
+
+        let mut genres = first_genres(&answer);
+        for track_id in track_ids {
+            genres.entry(track_id.clone()).or_insert(None);
+        }
+        Ok(genres)
+    }
+
     /// Convert a tidlers `FeedActivity` into mare-player's `FeedActivity`.
     fn from_tidlers_activity(a: tidlers::client::models::feed::FeedActivity) -> FeedActivity {
         use tidlers::client::models::feed::FeedItem as TItem;
@@ -2625,6 +2676,32 @@ mod tests {
             url: "https://example.invalid/playback?token=do-not-log".to_string(),
             body_snippet: body.to_string(),
         })
+    }
+
+    #[test]
+    fn a_tracks_genre_is_the_first_tidal_names_for_it() {
+        // As TIDAL answers: the names are listed apart, in another order.
+        let answer = serde_json::json!({
+            "data": [
+                { "id": "1", "type": "tracks", "relationships": { "genres": { "data": [
+                    { "id": "7", "type": "genres" }, { "id": "2", "type": "genres" } ] } } },
+                { "id": "2", "type": "tracks", "relationships": { "genres": { "data": [] } } },
+                { "id": "3", "type": "tracks", "relationships": { "genres": { "data": [ { "id": "404", "type": "genres" } ] } } },
+                { "id": "4", "type": "tracks" },
+            ],
+            "included": [
+                { "id": "2", "type": "genres", "attributes": { "genreName": "Rock" } },
+                { "id": "7", "type": "genres", "attributes": { "genreName": "Jazz" } },
+                { "id": "7", "type": "albums", "attributes": { "title": "Not a genre" } },
+            ],
+        });
+        let genres = super::first_genres(&answer);
+        assert_eq!(genres.get("1"), Some(&Some("Jazz".to_string())), "the first named, not the first listed");
+        for none in ["2", "3", "4"] {
+            assert_eq!(genres.get(none), Some(&None), "track {none} has no genre that is named");
+        }
+        assert_eq!(genres.len(), 4);
+        assert!(super::first_genres(&serde_json::json!({ "errors": [] })).is_empty());
     }
 
     mod biography {

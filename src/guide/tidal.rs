@@ -138,6 +138,7 @@
 //! | Search | [`search`](TidalAppClient::search) | Up to five kinds at once, a page of each, and how many there are in all |
 //! | Explore | [`get_explore_page`](TidalAppClient::get_explore_page) | A browse page by its slug: `explore`, a genre, a mood, a decade |
 //! | The feed | [`get_feed`](TidalAppClient::get_feed) | `/v2/feed/activities`: new releases of followed artists |
+//! | The genres of the tracks played, for the stats | [`get_track_genres`](TidalAppClient::get_track_genres) | `/tracks?filter[id]=…&include=genres` of the newer API (`openapi.tidal.com/v2`), [`GENRES_PER_REQUEST`](crate::tidal::client::GENRES_PER_REQUEST) tracks to a request |
 //! | To play a track | [`get_track_playback_url`](TidalAppClient::get_track_playback_url) | `playbackinfopostpaywall`, with the quality wanted |
 //! | To play a video | [`get_video_hls_url`](TidalAppClient::get_video_hls_url) | The video's playback info |
 //! | A heart, a follow | [`add_favorite_track`](TidalAppClient::add_favorite_track), [`add_favorite_album`](TidalAppClient::add_favorite_album), [`add_favorite_playlist`](TidalAppClient::add_favorite_playlist), [`follow_artist`](TidalAppClient::follow_artist), and their opposites | The favourites of the kind, by id |

@@ -222,6 +222,7 @@ stats-dives = การดำดิ่งที่ลึกที่สุด
 stats-forgotten = เพลงโปรดที่ถูกลืม
 stats-top-artists = ศิลปินยอดนิยม
 stats-top-albums = อัลบั้มยอดนิยม
+stats-top-genres = แนวเพลงยอดนิยม
 stats-sources = เล่นจาก
 stats-skipped = ข้ามบ่อยที่สุด
 stats-not-favorites = เล่นบ่อย แต่ยังไม่ได้กดโปรด

@@ -211,6 +211,10 @@ pub struct PlayStats {
     /// The days with the most tracks of one artist, most first, and of
     /// equals the latest.
     pub dives: Vec<DiveRow>,
+    /// Every track that was played, by its id, with its plays: what the
+    /// genres are counted from, which TIDAL is asked for by these ids.
+    /// Videos are not here: theirs are other ids, and have no genres.
+    pub track_plays: Vec<(String, u32)>,
 }
 
 /// The columns of `track`, in the order [`track_row`] reads them, for a
@@ -573,6 +577,12 @@ impl Db {
         stats.dives =
             rows.iter().filter_map(|row| Some(DiveRow { day: integer(row, 0)?, artist: artist_count(row, 1)? })).collect();
 
+        let sql = format!(
+            "SELECT p.track_id, COUNT(*) FROM {PLAYS} WHERE {COUNTED} AND t.is_video = 0 GROUP BY p.track_id ORDER BY p.track_id"
+        );
+        let rows = self.select("play_stats plays of each track", &sql, ()).await;
+        stats.track_plays = rows.iter().filter_map(|row| Some((text(row, 0)?, small_count(row, 1)))).collect();
+
         stats
     }
 }
@@ -769,6 +779,21 @@ mod tests {
         let limited = db.play_stats(StatsLimits { candidates: 3, ranked_min: 3, ..LIMITS }).await;
         assert_eq!(limited.most_played.len(), 1, "only one was played three times");
         assert_eq!(db.play_stats(LIMITS).await.most_played.len(), 10);
+    }
+
+    #[tokio::test]
+    async fn every_track_played_is_counted_for_its_genre_and_no_video_is() {
+        let db = mem_db().await;
+        let (a, b) = (track("a", "Can", "x"), track("b", "Air", "y"));
+        let video = TrackRow { is_video: true, ..track("v", "Can", "x") };
+        play(&db, &b, 1, 200_000).await;
+        play(&db, &a, 2, 200_000).await;
+        play(&db, &b, 3, 200_000).await;
+        play(&db, &a, 4, 1_000).await;
+        play(&db, &track("skipped", "Can", "x"), 5, 1_000).await;
+        play(&db, &video, 6, 200_000).await;
+        let stats = db.play_stats(LIMITS).await;
+        assert_eq!(stats.track_plays, [("a".to_string(), 1), ("b".to_string(), 2)], "by id, skips not counted");
     }
 
     #[tokio::test]

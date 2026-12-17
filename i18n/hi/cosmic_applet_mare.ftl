@@ -228,6 +228,7 @@ stats-dives = सबसे गहरे गोते
 stats-forgotten = भूले हुए पसंदीदा
 stats-top-artists = शीर्ष कलाकार
 stats-top-albums = शीर्ष एल्बम
+stats-top-genres = शीर्ष शैलियाँ
 stats-sources = यहाँ से चलाया गया
 stats-skipped = सबसे ज़्यादा छोड़े गए
 stats-not-favorites = अक्सर चलाए गए, पर पसंदीदा नहीं

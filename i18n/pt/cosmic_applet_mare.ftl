@@ -231,6 +231,7 @@ stats-dives = Mergulhos mais profundos
 stats-forgotten = Favoritos esquecidos
 stats-top-artists = Artistas mais tocados
 stats-top-albums = Álbuns mais tocados
+stats-top-genres = Gêneros mais tocados
 stats-sources = Tocado a partir de
 stats-skipped = Mais puladas
 stats-not-favorites = Muito tocadas, fora das favoritas

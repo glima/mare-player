@@ -5,7 +5,8 @@
 //! A streaming service counts these on its servers. Here they are counted
 //! by the cache database from its own two tables
 //! ([`crate::cache::plays`]), each time the stats view asks, and nothing is
-//! sent anywhere to do it. This module is what the view is given: the
+//! sent anywhere to do it, but the ids of the tracks whose genre is not
+//! known yet ([the genres](#the-genres)). This module is what the view is given: the
 //! counts as the player's own types, and the one list the database cannot
 //! make, because the favourites are TIDAL's and not in it.
 //!
@@ -29,8 +30,20 @@
 //!   the database counted and what the player has of the collection.
 //! - All of it begins with the database: one that was started afresh
 //!   ([`crate::cache`]) has no plays from before.
+//!
+//! # The genres
+//!
+//! The one thing here that is not counted from the database alone. A track
+//! comes from TIDAL without its genre, so the genres of the tracks played
+//! are asked for by their ids, twenty to a request, and kept
+//! ([`TrackGenres`]): a track is asked for once. TIDAL names up to a
+//! dozen genres for some tracks, and those after the first stray far
+//! ("Take Five" is Jazz, and then also New Wave and Pub Rock); a track
+//! counts for the first one only ([`top_genres`]). That the first is the
+//! one the track is filed under is what the answers look like, not
+//! something TIDAL says.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use chrono::NaiveDate;
@@ -78,6 +91,8 @@ pub enum StatsList {
     TopArtists,
     /// The albums played most often.
     TopAlbums,
+    /// The genres played most often.
+    Genres,
     /// The artists with the most different tracks played.
     Explored,
     /// The days most given to one artist.
@@ -96,10 +111,11 @@ pub enum StatsList {
 
 impl StatsList {
     /// Every list, in the order the stats view has them.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::MostPlayed,
         Self::TopArtists,
         Self::TopAlbums,
+        Self::Genres,
         Self::Sources,
         Self::Explored,
         Self::Dives,
@@ -169,6 +185,22 @@ pub struct AlbumTally {
     pub plays: u32,
 }
 
+/// A genre, how many tracks of it were played, and how often.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GenreTally {
+    /// The genre, as TIDAL names it.
+    pub name: String,
+    /// How many different tracks.
+    pub tracks: u32,
+    /// How many plays of them.
+    pub plays: u32,
+}
+
+/// The genre of each track TIDAL was asked about, by the track's id: the
+/// first of those TIDAL names for it, or `None` for a track it names none
+/// for. A track that is not here has not been asked about yet.
+pub type TrackGenres = HashMap<String, Option<String>>;
+
 /// Something tracks were played from, and how many were.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceTally {
@@ -221,6 +253,12 @@ pub struct ListeningStats {
     pub explored: Vec<ArtistTally>,
     /// The albums whose tracks were played most often, most first.
     pub top_albums: Vec<AlbumTally>,
+    /// The genres played most often ([`top_genres`]), of the tracks whose
+    /// genre is known so far.
+    pub top_genres: Vec<GenreTally>,
+    /// Every track played, by its id, with its plays: what
+    /// [`top_genres`] counts, whenever more genres are known.
+    pub track_plays: Arc<[(String, u32)]>,
     /// What the most plays were started from, most first.
     pub sources: Vec<SourceTally>,
     /// The deepest dives, deepest first.
@@ -279,6 +317,7 @@ impl ListeningStats {
             StatsList::MostPlayed => self.most_played.tracks.len(),
             StatsList::TopArtists => self.top_artists.len(),
             StatsList::TopAlbums => self.top_albums.len(),
+            StatsList::Genres => self.top_genres.len(),
             StatsList::Explored => self.explored.len(),
             StatsList::Dives => self.dives.len(),
             StatsList::Sources => self.sources.len(),
@@ -334,6 +373,31 @@ pub fn not_followed(candidates: &[ArtistTally], followed_ids: &HashSet<String>) 
         .take(LIST_ROWS)
         .cloned()
         .collect()
+}
+
+/// The genres played most often, most first, then the one of more tracks,
+/// then by name: the first [`LIST_ROWS`] of them. A track whose genre is
+/// not known, or that has none, counts for no genre.
+pub fn top_genres(track_plays: &[(String, u32)], genres: &TrackGenres) -> Vec<GenreTally> {
+    let mut tallies: HashMap<&str, (u32, u32)> = HashMap::new();
+    for (track_id, plays) in track_plays {
+        if let Some(Some(genre)) = genres.get(track_id) {
+            let (tracks, played) = tallies.entry(genre).or_default();
+            *tracks += 1;
+            *played += plays;
+        }
+    }
+    let mut ranked: Vec<GenreTally> =
+        tallies.into_iter().map(|(name, (tracks, plays))| GenreTally { name: name.to_string(), tracks, plays }).collect();
+    ranked.sort_by(|a, b| (b.plays, b.tracks).cmp(&(a.plays, a.tracks)).then_with(|| a.name.cmp(&b.name)));
+    ranked.truncate(LIST_ROWS);
+    ranked
+}
+
+/// The tracks played that TIDAL has not been asked about: those to ask
+/// for next.
+pub fn tracks_without_genre(track_plays: &[(String, u32)], genres: &TrackGenres) -> Vec<String> {
+    track_plays.iter().filter(|(track_id, _)| !genres.contains_key(track_id)).map(|(track_id, _)| track_id.clone()).collect()
 }
 
 /// The date `day` days after 1970-01-01, as the database counts days.
@@ -455,6 +519,31 @@ mod tests {
         assert_eq!(of(StatsList::TopArtists), None);
         let of_tracks = StatsList::ALL.iter().filter(|list| stats.tracks(**list).is_some()).count();
         assert_eq!(of_tracks, 4);
+    }
+
+    #[test]
+    fn genres_are_ranked_by_the_plays_of_the_tracks_whose_genre_is_known() {
+        let plays: Vec<(String, u32)> =
+            [("jazz1", 2), ("jazz2", 1), ("rock", 3), ("pop1", 1), ("pop2", 1), ("none", 9), ("unasked", 9)]
+                .map(|(id, plays)| (id.to_string(), plays))
+                .into();
+        let mut genres: TrackGenres =
+            [("jazz1", "Jazz"), ("jazz2", "Jazz"), ("rock", "Rock"), ("pop1", "Pop"), ("pop2", "Pop"), ("unplayed", "Folk")]
+                .map(|(id, genre)| (id.to_string(), Some(genre.to_string())))
+                .into();
+        genres.insert("none".into(), None);
+
+        let ranked: Vec<(String, u32, u32)> =
+            top_genres(&plays, &genres).into_iter().map(|genre| (genre.name, genre.plays, genre.tracks)).collect();
+        // Three plays each: the one of two tracks leads, then by name.
+        assert_eq!(ranked, [("Jazz".to_string(), 3, 2), ("Rock".to_string(), 3, 1), ("Pop".to_string(), 2, 2)]);
+        assert_eq!(tracks_without_genre(&plays, &genres), ["unasked"], "one with no genre was asked about");
+
+        assert!(top_genres(&plays, &TrackGenres::new()).is_empty());
+        assert_eq!(tracks_without_genre(&plays, &TrackGenres::new()).len(), plays.len());
+        let many: Vec<(String, u32)> = (0..LIST_ROWS + 3).map(|n| (n.to_string(), 1)).collect();
+        let each_its_own: TrackGenres = many.iter().map(|(id, _)| (id.clone(), Some(format!("Genre {id}")))).collect();
+        assert_eq!(top_genres(&many, &each_its_own).len(), LIST_ROWS);
     }
 
     #[test]

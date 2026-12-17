@@ -92,7 +92,7 @@ pub(crate) fn stats_limits() -> crate::cache::plays::StatsLimits {
 /// player's types, each list cut to the rows it has
 /// ([`LIST_ROWS`](crate::tidal::play_stats::LIST_ROWS)). The lists that
 /// set the plays against the collection are not the database's to make,
-/// and are left empty.
+/// and are left empty; so are the genres, which are TIDAL's to name.
 pub(crate) fn stats_from_rows(rows: crate::cache::plays::PlayStats) -> crate::tidal::play_stats::ListeningStats {
     use crate::tidal::models::PlaybackSourceKind;
     use crate::tidal::play_stats::{
@@ -156,6 +156,7 @@ pub(crate) fn stats_from_rows(rows: crate::cache::plays::PlayStats) -> crate::ti
             .filter_map(|dive| Some(Dive { day: date_of_day(dive.day)?, artist: tally(dive.artist) }))
             .collect(),
         candidates,
+        track_plays: rows.track_plays.into(),
         ..ListeningStats::default()
     }
 }
@@ -976,6 +977,7 @@ mod play_row_tests {
             sources: vec![from("playlist", 9), from("track_radio", 8), from("album", 7), from("hologram", 6), from("mix", 5)],
             // A day no calendar has is left out, not shown as another.
             dives: vec![DiveRow { day: 20_793, artist: artist(5) }, DiveRow { day: i64::MAX, artist: artist(6) }],
+            track_plays: vec![("0".into(), 100)],
         };
         let stats = stats_from_rows(rows);
         assert_eq!((stats.tracks, stats.artists, stats.albums, stats.hours()), (3, 2, 1, 2));
@@ -1007,5 +1009,7 @@ mod play_row_tests {
         );
         assert!(stats.forgotten.is_empty(), "not the database's to say");
         assert!(stats.not_favorites.tracks.is_empty() && stats.not_followed.is_empty(), "nor these");
+        assert_eq!(stats.track_plays.as_ref(), [("0".to_string(), 100)]);
+        assert!(stats.top_genres.is_empty(), "nor the genres, which TIDAL names");
     }
 }

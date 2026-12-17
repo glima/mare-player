@@ -222,6 +222,7 @@ stats-dives = En derin dalışlar
 stats-forgotten = Unutulan favoriler
 stats-top-artists = En çok dinlenen sanatçılar
 stats-top-albums = En çok dinlenen albümler
+stats-top-genres = En çok dinlenen türler
 stats-sources = Çalındığı yer
 stats-skipped = En çok atlananlar
 stats-not-favorites = Sık çalınan, favorilerde olmayan
