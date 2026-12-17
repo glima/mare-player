@@ -197,8 +197,9 @@
 //! - **When you listen:** a bar for each hour of the day, the busiest one
 //!   standing out. Pointing at a bar says its hour and its count.
 //! - **A row for each list** that has something in it
-//!   ([`StatsList`](crate::tidal::play_stats::StatsList)), which shows what
-//!   leads the list, or how long it is, and opens it as a page of its own.
+//!   ([`StatsList`](crate::tidal::play_stats::StatsList)), which has a
+//!   drawing of what the list is of, says what leads it or how long it
+//!   is, and opens it as a page of its own. The covers are on the pages.
 //!
 //! The lists, of [`LIST_ROWS`](crate::tidal::play_stats::LIST_ROWS) rows
 //! at most:

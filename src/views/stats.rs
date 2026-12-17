@@ -6,8 +6,11 @@
 //! the plays it keeps ([`crate::tidal::play_stats`]). The view itself
 //! ([`AppModel::view_stats`]) is the totals, a chart of the hours of the
 //! day, and a row for each list there is something in
-//! ([`StatsList`]): the row shows what leads the list, or how long it is,
-//! and opens it as a page of its own ([`AppModel::view_stats_list`]).
+//! ([`StatsList`]): the row has the list's own drawing
+//! ([`icons`]) beside what leads the list, or how long it is, and opens it
+//! as a page of its own ([`AppModel::view_stats_list`]). The covers are
+//! for the pages: on a row of the view, the cover of what leads a list
+//! would not say what the list is of.
 //!
 //! A list of tracks is the virtual track list every track view has, so
 //! one of any length costs what a short one does; what is said under
@@ -30,7 +33,8 @@ use crate::tidal::models::{PlaybackSource, PlaybackSourceKind};
 use crate::tidal::play_stats::{ListeningStats, StatsList};
 use crate::views::components::rows::build_thumbnail;
 use crate::views::components::{
-    TrackRowOptions, back_button, fading_header_title, fading_text_column, list_item, scrollable_element, scrollable_list,
+    THUMBNAIL_SIZE, TrackRowOptions, back_button, fading_header_title, fading_text_column, icons, list_item, scrollable_element,
+    scrollable_list,
 };
 
 /// Height of the tallest bar of the hours chart, in pixels.
@@ -38,6 +42,11 @@ const CHART_HEIGHT: f32 = 56.0;
 
 /// How see-through the bars are, but for the busiest hour's.
 const QUIET_BAR_ALPHA: f32 = 0.4;
+
+/// The size of a list's drawing on its row of the stats view, in pixels:
+/// smaller than the covers of the pages' rows, whose place it is drawn in
+/// the middle of.
+const SYMBOL_SIZE: u16 = 28;
 
 /// The space around what is in a row of the stats, in pixels.
 const STATS_ROW_PADDING: u16 = 6;
@@ -118,8 +127,39 @@ pub(crate) fn list_title(list: StatsList) -> String {
     }
 }
 
-/// The icon of a list's rows whose cover is not there, and of its row on
-/// the stats view when the list's first has none.
+/// The drawing of a list: what its row on the stats view has beside it.
+fn list_symbol_svg(list: StatsList) -> &'static [u8] {
+    match list {
+        StatsList::MostPlayed => icons::STATS_LIST_MOST_PLAYED_SVG,
+        StatsList::TopArtists => icons::STATS_LIST_TOP_ARTISTS_SVG,
+        StatsList::TopAlbums => icons::STATS_LIST_TOP_ALBUMS_SVG,
+        StatsList::Genres => icons::STATS_LIST_GENRES_SVG,
+        StatsList::Explored => icons::STATS_LIST_EXPLORED_SVG,
+        StatsList::Dives => icons::STATS_LIST_DIVES_SVG,
+        StatsList::Sources => icons::STATS_LIST_SOURCES_SVG,
+        StatsList::Skipped => icons::STATS_LIST_SKIPPED_SVG,
+        StatsList::NotFavorites => icons::STATS_LIST_NOT_FAVORITES_SVG,
+        StatsList::NotFollowed => icons::STATS_LIST_NOT_FOLLOWED_SVG,
+        StatsList::Forgotten => icons::STATS_LIST_FORGOTTEN_SVG,
+    }
+}
+
+/// A list's drawing, in the theme's colour, in the middle of the place a
+/// cover takes on the rows of the pages.
+fn list_symbol<'a>(list: StatsList) -> Element<'a, Message> {
+    let mut handle = widget::icon::from_svg_bytes(list_symbol_svg(list));
+    handle.symbolic = true;
+    let side = Length::Fixed(f32::from(THUMBNAIL_SIZE));
+    container(widget::icon(handle).size(SYMBOL_SIZE))
+        .width(side)
+        .height(side)
+        .align_x(Alignment::Center)
+        .align_y(Alignment::Center)
+        .into()
+}
+
+/// The icon of a row of a list's page whose cover is not there. No row of
+/// the genres has a cover: theirs is the list's drawing ([`list_symbol`]).
 fn list_icon(list: StatsList) -> &'static str {
     match list {
         StatsList::MostPlayed | StatsList::Skipped | StatsList::NotFavorites => "audio-x-generic-symbolic",
@@ -136,79 +176,59 @@ fn counted(name: &str, count: String) -> String {
     format!("{name} · {count}")
 }
 
-/// The cover and the title of the first of a ranking of tracks, with its
-/// count as `count` says it.
-fn leading(ranked: &crate::tidal::play_stats::RankedTracks, count: fn(u32) -> String) -> Option<(Option<&str>, String)> {
+/// The title of the first of a ranking of tracks, with its count as
+/// `count` says it.
+fn leading(ranked: &crate::tidal::play_stats::RankedTracks, count: fn(u32) -> String) -> Option<String> {
     let (track, most) = (ranked.tracks.first()?, ranked.counts.first()?);
-    Some((track.cover_url.as_deref(), counted(&track.title, count(*most))))
+    Some(counted(&track.title, count(*most)))
 }
 
-/// What the stats view says of a list on its row: the cover and the name
-/// of what leads it, with what it was ranked by. Of the lists set against
-/// the collection, which rank nothing new, how many they are. `None` for
-/// a list with nothing in it.
-fn list_leader(stats: &ListeningStats, list: StatsList) -> Option<(Option<&str>, String)> {
+/// What the stats view says of a list on its row: the name of what leads
+/// it, with what it was ranked by. Of the lists set against the
+/// collection, which rank nothing new, how many they are. `None` for a
+/// list with nothing in it.
+fn list_leader(stats: &ListeningStats, list: StatsList) -> Option<String> {
     let plays = |plays: u32| fl!("play-count", count = plays);
     let tracks = |tracks: u32| fl!("track-count", count = tracks);
     let many = stats.len(list);
+    if many == 0 {
+        return None;
+    }
     match list {
         StatsList::MostPlayed => leading(&stats.most_played, |plays| fl!("play-count", count = plays)),
         StatsList::Skipped => leading(&stats.most_skipped, |skips| fl!("skip-count", count = skips)),
-        StatsList::TopArtists => {
-            stats.top_artists.first().map(|artist| (artist.cover_url.as_deref(), counted(&artist.name, plays(artist.plays))))
-        }
-        StatsList::Explored => {
-            stats.explored.first().map(|artist| (artist.cover_url.as_deref(), counted(&artist.name, tracks(artist.tracks))))
-        }
-        StatsList::TopAlbums => {
-            stats.top_albums.first().map(|album| (album.cover_url.as_deref(), counted(&album.title, plays(album.plays))))
-        }
-        StatsList::Genres => stats.top_genres.first().map(|genre| (None, counted(&genre.name, plays(genre.plays)))),
-        StatsList::Sources => {
-            stats.sources.first().map(|source| (source.cover_url.as_deref(), counted(&source.name, plays(source.plays))))
-        }
-        StatsList::Dives => stats.dives.first().map(|dive| {
-            let says = format!("{} · {}", counted(&dive.artist.name, tracks(dive.artist.tracks)), dive.day.format("%Y-%m-%d"));
-            (dive.artist.cover_url.as_deref(), says)
-        }),
-        StatsList::NotFavorites => {
-            let first = stats.not_favorites.tracks.first()?;
-            Some((first.cover_url.as_deref(), fl!("track-count", count = many)))
-        }
-        StatsList::Forgotten => {
-            let first = stats.forgotten.first()?;
-            Some((first.cover_url.as_deref(), fl!("track-count", count = many)))
-        }
-        StatsList::NotFollowed => {
-            let first = stats.not_followed.first()?;
-            Some((first.cover_url.as_deref(), fl!("artist-count", count = many)))
-        }
+        StatsList::TopArtists => stats.top_artists.first().map(|artist| counted(&artist.name, plays(artist.plays))),
+        StatsList::Explored => stats.explored.first().map(|artist| counted(&artist.name, tracks(artist.tracks))),
+        StatsList::TopAlbums => stats.top_albums.first().map(|album| counted(&album.title, plays(album.plays))),
+        StatsList::Genres => stats.top_genres.first().map(|genre| counted(&genre.name, plays(genre.plays))),
+        StatsList::Sources => stats.sources.first().map(|source| counted(&source.name, plays(source.plays))),
+        StatsList::Dives => stats
+            .dives
+            .first()
+            .map(|dive| format!("{} · {}", counted(&dive.artist.name, tracks(dive.artist.tracks)), dive.day.format("%Y-%m-%d"))),
+        StatsList::NotFavorites | StatsList::Forgotten => Some(fl!("track-count", count = many)),
+        StatsList::NotFollowed => Some(fl!("artist-count", count = many)),
     }
 }
 
-impl AppModel {
-    /// Two lines beside a cover, or beside `icon` where there is none:
-    /// what is in every row of the stats, but the tracks'.
-    fn stats_row_content<'a>(
-        &self,
-        cover_url: Option<&str>,
-        icon: &'static str,
-        name: String,
-        says: String,
-    ) -> Element<'a, Message> {
-        widget::Row::new()
-            .push(build_thumbnail(&self.loaded_images, cover_url, icon))
-            .push(fading_text_column(vec![
-                text(name).size(13).wrapping(Wrapping::None).into(),
-                text(says).size(11).wrapping(Wrapping::None).into(),
-            ]))
-            .spacing(8)
-            .align_y(Alignment::Center)
-            .width(Length::Fill)
-            .into()
-    }
+/// Two lines beside `thumbnail`, a cover or a drawing: what is in every
+/// row of the stats, but the tracks'.
+fn stats_row_content<'a>(thumbnail: Element<'a, Message>, name: String, says: String) -> Element<'a, Message> {
+    widget::Row::new()
+        .push(thumbnail)
+        .push(fading_text_column(vec![
+            text(name).size(13).wrapping(Wrapping::None).into(),
+            text(says).size(11).wrapping(Wrapping::None).into(),
+        ]))
+        .spacing(8)
+        .align_y(Alignment::Center)
+        .width(Length::Fill)
+        .into()
+}
 
-    /// A row of the stats that says `on_press`.
+impl AppModel {
+    /// A row of one of the lists' pages, which says `on_press`: two lines
+    /// beside a cover, or beside `icon` where there is none.
     fn stats_row<'a>(
         &self,
         cover_url: Option<&str>,
@@ -217,7 +237,8 @@ impl AppModel {
         says: String,
         on_press: Message,
     ) -> Element<'a, Message> {
-        list_item(self.stats_row_content(cover_url, icon, name, says), on_press, STATS_ROW_PADDING)
+        let thumbnail = build_thumbnail(&self.loaded_images, cover_url, icon);
+        list_item(stats_row_content(thumbnail, name, says), on_press, STATS_ROW_PADDING)
     }
 
     /// Render the listening stats view: the totals, the hours, and a row
@@ -264,9 +285,9 @@ impl AppModel {
 
         // --- the lists, each a page of its own ---
         for list in StatsList::ALL {
-            if let Some((cover_url, says)) = list_leader(stats, list) {
-                let row = self.stats_row(cover_url, list_icon(list), list_title(list), says, Message::ShowStatsList(list));
-                sections = sections.push(row);
+            if let Some(says) = list_leader(stats, list) {
+                let row = stats_row_content(list_symbol(list), list_title(list), says);
+                sections = sections.push(list_item(row, Message::ShowStatsList(list), STATS_ROW_PADDING));
             }
         }
 
@@ -352,7 +373,7 @@ impl AppModel {
             StatsList::Genres => {
                 for genre in &stats.top_genres {
                     let says = format!("{} · {}", plays(genre.plays), tracks(genre.tracks));
-                    let row = self.stats_row_content(None, icon, genre.name.clone(), says);
+                    let row = stats_row_content(list_symbol(list), genre.name.clone(), says);
                     rows = rows.push(container(row).padding(STATS_ROW_PADDING).width(Length::Fill));
                 }
             }
@@ -492,6 +513,20 @@ mod tests {
             }
         }
         lists
+    }
+
+    #[test]
+    fn every_list_has_a_drawing_of_its_own_that_takes_the_themes_colour() {
+        let drawings: Vec<&str> =
+            StatsList::ALL.iter().map(|list| std::str::from_utf8(super::list_symbol_svg(*list)).unwrap_or_default()).collect();
+        for (list, drawing) in StatsList::ALL.iter().zip(&drawings) {
+            assert!(drawing.starts_with("<svg ") && drawing.ends_with("</svg>"), "{list:?}");
+            // The one colour a symbolic icon is recoloured from.
+            assert!(drawing.contains("#232323"), "{list:?}");
+            let colours = drawing.matches('#').count();
+            assert_eq!(colours, drawing.matches("#232323").count(), "{list:?} has another colour");
+            assert_eq!(drawings.iter().filter(|other| other == &drawing).count(), 1, "{list:?} shares its drawing");
+        }
     }
 
     #[tokio::test]
