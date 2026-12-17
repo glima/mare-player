@@ -1826,8 +1826,9 @@ mod play_report_tests {
                 }
             }
         }
-        let limits = StatsLimits { most_played: 1_000, ..crate::handlers::misc::stats_limits() };
-        let mut counted: Vec<String> = db.play_stats(limits).await.most_played.into_iter().map(|track| track.id).collect();
+        let limits = StatsLimits { candidates: 1_000, rows: 1_000, ..crate::handlers::misc::stats_limits() };
+        let stats = db.play_stats(limits).await;
+        let mut counted: Vec<String> = stats.most_played.into_iter().map(|played| played.track.id).collect();
         counted.sort();
         // Some lengths are two of the cases at once (half of a minute is
         // thirty seconds).

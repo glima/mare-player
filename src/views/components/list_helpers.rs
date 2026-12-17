@@ -54,6 +54,11 @@ pub struct TrackRowOptions {
     /// Track IDs for which TIDAL has confirmed no radio mix exists.
     /// Shared with the model; absence means unknown/available, not unavailable.
     pub unavailable_radio_tracks: Arc<HashSet<String>>,
+    /// What to say under each track's title in place of its artist, by
+    /// the row's index: for a list that has more to say of a track, such
+    /// as how often it was played. `None` says the artist, as does a row
+    /// past the end of these.
+    pub subtitles: Option<Arc<[String]>>,
 }
 
 impl Default for TrackRowOptions {
@@ -64,6 +69,7 @@ impl Default for TrackRowOptions {
             fallback_icon: "audio-x-generic-symbolic",
             show_radio_button: true,
             unavailable_radio_tracks: Arc::default(),
+            subtitles: None,
         }
     }
 }
@@ -82,6 +88,12 @@ impl TrackRowOptions {
         let colons = max_str.chars().filter(|c| *c == ':').count();
 
         digits as f32 * 6.0 + colons as f32 * 3.0 + 1.0
+    }
+
+    /// What the row at `index` says under `track`'s title: what
+    /// [`subtitles`](Self::subtitles) has for it, or else the artist.
+    pub fn subtitle<'a>(&'a self, track: &'a Track, index: usize) -> &'a str {
+        self.subtitles.as_ref().and_then(|subtitles| subtitles.get(index)).unwrap_or(&track.artist_name)
     }
 }
 
@@ -454,5 +466,17 @@ mod tests {
                 "reports_scroll: {reports_scroll}"
             );
         }
+    }
+
+    #[test]
+    fn a_row_says_the_artist_under_the_title_unless_it_is_given_something_else_to_say() {
+        let track = crate::tidal::models::Track { artist_name: "Can".into(), ..Default::default() };
+        let plain = super::TrackRowOptions::default();
+        assert_eq!(plain.subtitle(&track, 0), "Can");
+
+        let noted = super::TrackRowOptions { subtitles: Some(vec!["Can · 4 plays".to_string()].into()), ..Default::default() };
+        assert_eq!(noted.subtitle(&track, 0), "Can · 4 plays");
+        // A row past the end of what there is to say says the artist.
+        assert_eq!(noted.subtitle(&track, 1), "Can");
     }
 }

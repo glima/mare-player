@@ -85,6 +85,8 @@ pub enum Message {
     ShowHistory,
     /// Show the listening stats view
     ShowStats,
+    /// Open one of the lists of the stats, from the stats view
+    ShowStatsList(crate::tidal::play_stats::StatsList),
     /// Toggle the history search/filter bar visibility
     ToggleHistoryFilter,
     /// History filter query text changed (local client-side filter)

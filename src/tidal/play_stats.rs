@@ -22,34 +22,124 @@
 //! - A **forgotten favourite** ([`forgotten_favorites`]) is one not played
 //!   *in this player* for a while. What was played in TIDAL's own apps is
 //!   not known here.
+//! - Three lists are of the plays set against the collection, which is
+//!   TIDAL's: the forgotten favourites, the tracks played often that are
+//!   no favourites ([`not_favorites`]) and the artists played often that
+//!   are not followed ([`not_followed`]). They are made here, from what
+//!   the database counted and what the player has of the collection.
 //! - All of it begins with the database: one that was started afresh
 //!   ([`crate::cache`]) has no plays from before.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use chrono::NaiveDate;
 
-use crate::tidal::models::Track;
+use crate::tidal::models::{PlaybackSourceKind, Track};
 use crate::tidal::play_history::HistoryEntry;
 
-/// How many artists and how many dives are listed.
-pub const TOP_LIMIT: u32 = 5;
+/// How many rows a list of the stats has at most. The forgotten
+/// favourites are all listed.
+pub const LIST_ROWS: usize = 50;
+
+/// How many of the most played tracks and artists the database is asked
+/// for: those that are no favourites, or not followed, are picked from
+/// them.
+pub const CANDIDATES: u32 = 200;
+
+/// How many dives are listed.
+pub const DIVES_LIMIT: u32 = 20;
 
 /// Fewest tracks of one artist in one day that count as a dive.
 pub const DIVE_MIN_TRACKS: u32 = 5;
 
-/// How many of the most played tracks are listed.
-pub const MOST_PLAYED_LIMIT: u32 = 10;
+/// Fewest plays that put a track among the most played, and fewest skips
+/// that put one among the most skipped: a list of tracks played once each
+/// ranks nothing.
+pub const RANKED_MIN: u32 = 2;
 
-/// Fewest plays that put a track among the most played: a list of tracks
-/// played once each ranks nothing.
-pub const MOST_PLAYED_MIN: u32 = 2;
+/// Fewest plays of a track that is no favourite for it to be said so.
+pub const NOT_FAVORITE_MIN_PLAYS: u32 = 3;
+
+/// Fewest plays of an artist who is not followed for it to be said so.
+pub const NOT_FOLLOWED_MIN_PLAYS: u32 = 5;
 
 /// Days without being played here after which a favourite counts as
 /// forgotten.
 pub const FORGOTTEN_AFTER_DAYS: i64 = 30;
 
-/// An artist and how many of their tracks were played.
+/// The lists of the stats. Each is a page of its own, reached from a row
+/// of the stats view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum StatsList {
+    /// The tracks played most often.
+    MostPlayed,
+    /// The artists played most often.
+    TopArtists,
+    /// The albums played most often.
+    TopAlbums,
+    /// The artists with the most different tracks played.
+    Explored,
+    /// The days most given to one artist.
+    Dives,
+    /// The albums, playlists, mixes and artists most played from.
+    Sources,
+    /// The tracks skipped most often.
+    Skipped,
+    /// The tracks played often that are no favourites.
+    NotFavorites,
+    /// The artists played often that are not followed.
+    NotFollowed,
+    /// The favourites not played here for a while.
+    Forgotten,
+}
+
+impl StatsList {
+    /// Every list, in the order the stats view has them.
+    pub const ALL: [Self; 10] = [
+        Self::MostPlayed,
+        Self::TopArtists,
+        Self::TopAlbums,
+        Self::Sources,
+        Self::Explored,
+        Self::Dives,
+        Self::Skipped,
+        Self::NotFavorites,
+        Self::NotFollowed,
+        Self::Forgotten,
+    ];
+}
+
+/// Tracks in the order of a ranking, and what each was ranked by: its
+/// plays, or its skips.
+#[derive(Debug, Clone)]
+pub struct RankedTracks {
+    /// The tracks, first of the ranking first.
+    pub tracks: Arc<[Track]>,
+    /// The count of each, in the same order.
+    pub counts: Arc<[u32]>,
+}
+
+impl Default for RankedTracks {
+    fn default() -> Self {
+        Self { tracks: Arc::from([]), counts: Arc::from([]) }
+    }
+}
+
+impl RankedTracks {
+    /// A ranking of these tracks with their counts, in the order given.
+    pub fn new(ranked: impl IntoIterator<Item = (Track, u32)>) -> Self {
+        let (tracks, counts): (Vec<Track>, Vec<u32>) = ranked.into_iter().unzip();
+        Self { tracks: tracks.into(), counts: counts.into() }
+    }
+
+    /// The first `rows` of the ranking.
+    pub fn first(&self, rows: usize) -> Self {
+        Self::new(self.tracks.iter().cloned().zip(self.counts.iter().copied()).take(rows))
+    }
+}
+
+/// An artist, how many of their tracks were played, and how often.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArtistTally {
     /// TIDAL's id of the artist, to open their page.
@@ -60,6 +150,38 @@ pub struct ArtistTally {
     pub cover_url: Option<String>,
     /// How many different tracks.
     pub tracks: u32,
+    /// How many plays of them.
+    pub plays: u32,
+}
+
+/// An album, and how often its tracks were played.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlbumTally {
+    /// TIDAL's id of the album, to open its page.
+    pub album_id: String,
+    /// Its title.
+    pub title: String,
+    /// The artist of one of its tracks that were played.
+    pub artist_name: String,
+    /// Its cover.
+    pub cover_url: Option<String>,
+    /// How many plays of its tracks.
+    pub plays: u32,
+}
+
+/// Something tracks were played from, and how many were.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceTally {
+    /// What kind of thing it is: an album, a playlist, a mix or an artist.
+    pub kind: PlaybackSourceKind,
+    /// TIDAL's id of it, to open its page.
+    pub id: String,
+    /// Its name, as the now-playing bar had it.
+    pub name: String,
+    /// The cover of one of the tracks played from it.
+    pub cover_url: Option<String>,
+    /// How many plays started from it.
+    pub plays: u32,
 }
 
 /// A day spent on one artist: at least [`DIVE_MIN_TRACKS`] of their tracks.
@@ -67,12 +189,13 @@ pub struct ArtistTally {
 pub struct Dive {
     /// The day, where it was heard.
     pub day: NaiveDate,
-    /// The artist, and how many of their tracks that day.
+    /// The artist, with their tracks and plays of that day.
     pub artist: ArtistTally,
 }
 
 /// What the stats view shows. See the [module](self) for what each number
-/// means.
+/// means. No list is longer than [`LIST_ROWS`], but the forgotten
+/// favourites.
 #[derive(Debug, Clone, Default)]
 pub struct ListeningStats {
     /// Different tracks and videos played.
@@ -87,15 +210,49 @@ pub struct ListeningStats {
     pub since: Option<NaiveDate>,
     /// Plays in each hour of the day, midnight first.
     pub by_hour: [u32; 24],
-    /// The tracks played most often, at least [`MOST_PLAYED_MIN`] times,
-    /// most first, and of equals the one played latest.
-    pub most_played: Arc<[Track]>,
-    /// The artists with the most tracks played, most first.
+    /// The tracks played most often, at least [`RANKED_MIN`] times, most
+    /// first, and of equals the one played latest.
+    pub most_played: RankedTracks,
+    /// The tracks skipped most often, at least [`RANKED_MIN`] times.
+    pub most_skipped: RankedTracks,
+    /// The artists played most often, most first.
     pub top_artists: Vec<ArtistTally>,
+    /// The artists with the most different tracks played, most first.
+    pub explored: Vec<ArtistTally>,
+    /// The albums whose tracks were played most often, most first.
+    pub top_albums: Vec<AlbumTally>,
+    /// What the most plays were started from, most first.
+    pub sources: Vec<SourceTally>,
     /// The deepest dives, deepest first.
     pub dives: Vec<Dive>,
+    /// The tracks played often that are no favourites ([`not_favorites`]).
+    pub not_favorites: RankedTracks,
+    /// The artists played often that are not followed ([`not_followed`]).
+    pub not_followed: Vec<ArtistTally>,
     /// The forgotten favourites ([`forgotten_favorites`]).
     pub forgotten: Arc<[Track]>,
+    /// The most played tracks and artists, [`CANDIDATES`] of each at most:
+    /// what [`not_favorites`] and [`not_followed`] pick from, whenever the
+    /// collection changes.
+    pub candidates: Candidates,
+}
+
+/// The tracks of one of the lists that are of tracks.
+#[derive(Debug, Clone, Copy)]
+pub struct ListTracks<'a> {
+    /// The tracks, in the list's order.
+    pub tracks: &'a Arc<[Track]>,
+    /// What ranked each, if the list is a ranking: its plays, or its skips.
+    pub counts: Option<&'a Arc<[u32]>>,
+}
+
+/// The most played tracks and artists, more of them than are listed.
+#[derive(Debug, Clone, Default)]
+pub struct Candidates {
+    /// The tracks, with their plays.
+    pub tracks: RankedTracks,
+    /// The artists.
+    pub artists: Vec<ArtistTally>,
 }
 
 impl ListeningStats {
@@ -115,6 +272,68 @@ impl ListeningStats {
         let most = self.by_hour.iter().copied().max().filter(|most| *most > 0)?;
         self.by_hour.iter().position(|count| *count == most)
     }
+
+    /// How many rows a list has.
+    pub fn len(&self, list: StatsList) -> usize {
+        match list {
+            StatsList::MostPlayed => self.most_played.tracks.len(),
+            StatsList::TopArtists => self.top_artists.len(),
+            StatsList::TopAlbums => self.top_albums.len(),
+            StatsList::Explored => self.explored.len(),
+            StatsList::Dives => self.dives.len(),
+            StatsList::Sources => self.sources.len(),
+            StatsList::Skipped => self.most_skipped.tracks.len(),
+            StatsList::NotFavorites => self.not_favorites.tracks.len(),
+            StatsList::NotFollowed => self.not_followed.len(),
+            StatsList::Forgotten => self.forgotten.len(),
+        }
+    }
+
+    /// The tracks of a list that is of tracks; `None` for a list of
+    /// something else.
+    pub fn tracks(&self, list: StatsList) -> Option<ListTracks<'_>> {
+        let ranked = match list {
+            StatsList::MostPlayed => &self.most_played,
+            StatsList::Skipped => &self.most_skipped,
+            StatsList::NotFavorites => &self.not_favorites,
+            StatsList::Forgotten => return Some(ListTracks { tracks: &self.forgotten, counts: None }),
+            _ => return None,
+        };
+        Some(ListTracks { tracks: &ranked.tracks, counts: Some(&ranked.counts) })
+    }
+}
+
+/// The most played tracks that are no favourites, played at least
+/// [`NOT_FAVORITE_MIN_PLAYS`] times: the first [`LIST_ROWS`] of them.
+///
+/// With no favourites at all there is nothing to set the plays against:
+/// the list would be the most played over again, and is empty instead.
+pub fn not_favorites(candidates: &RankedTracks, favorite_ids: &HashSet<String>) -> RankedTracks {
+    if favorite_ids.is_empty() {
+        return RankedTracks::default();
+    }
+    let played_often = candidates.tracks.iter().zip(candidates.counts.iter().copied());
+    RankedTracks::new(
+        played_often
+            .filter(|(track, plays)| *plays >= NOT_FAVORITE_MIN_PLAYS && !favorite_ids.contains(&track.id))
+            .map(|(track, plays)| (track.clone(), plays))
+            .take(LIST_ROWS),
+    )
+}
+
+/// The most played artists who are not followed, played at least
+/// [`NOT_FOLLOWED_MIN_PLAYS`] times: the first [`LIST_ROWS`] of them.
+/// Empty when nobody is followed, as [`not_favorites`] is.
+pub fn not_followed(candidates: &[ArtistTally], followed_ids: &HashSet<String>) -> Vec<ArtistTally> {
+    if followed_ids.is_empty() {
+        return Vec::new();
+    }
+    candidates
+        .iter()
+        .filter(|artist| artist.plays >= NOT_FOLLOWED_MIN_PLAYS && !followed_ids.contains(&artist.artist_id))
+        .take(LIST_ROWS)
+        .cloned()
+        .collect()
 }
 
 /// The date `day` days after 1970-01-01, as the database counts days.
@@ -196,6 +415,46 @@ mod tests {
 
         assert!(forgotten_favorites(&history, &[], now).is_empty());
         assert_eq!(forgotten_favorites(&[], &favorites, now).len(), favorites.len(), "with no history, all of them");
+    }
+
+    #[test]
+    fn what_is_played_often_and_not_in_the_collection_is_picked_from_the_most_played() {
+        let played = RankedTracks::new(
+            [("a", 9), ("fav", 8), ("b", NOT_FAVORITE_MIN_PLAYS), ("c", NOT_FAVORITE_MIN_PLAYS - 1)]
+                .map(|(id, plays)| (track(id, None), plays)),
+        );
+        let favorites: HashSet<String> = ["fav".to_string()].into();
+        let picked = not_favorites(&played, &favorites);
+        assert_eq!(ids(&picked.tracks), ["a", "b"], "in the order of the plays, those with enough of them");
+        assert_eq!(picked.counts.as_ref(), [9, NOT_FAVORITE_MIN_PLAYS]);
+        // With no favourites it would be the most played over again.
+        assert!(not_favorites(&played, &HashSet::new()).tracks.is_empty());
+
+        let many = RankedTracks::new((0..LIST_ROWS + 9).map(|n| (track(&n.to_string(), None), 5)));
+        assert_eq!(not_favorites(&many, &favorites).tracks.len(), LIST_ROWS);
+        assert_eq!(many.first(3).tracks.len(), 3);
+
+        let artist = |id: &str, plays| ArtistTally { artist_id: id.into(), name: id.into(), cover_url: None, tracks: 1, plays };
+        let artists = [artist("a", 30), artist("followed", 20), artist("b", NOT_FOLLOWED_MIN_PLAYS), artist("c", 1)];
+        let followed: HashSet<String> = ["followed".to_string()].into();
+        let picked: Vec<String> = not_followed(&artists, &followed).into_iter().map(|artist| artist.artist_id).collect();
+        assert_eq!(picked, ["a", "b"]);
+        assert!(not_followed(&artists, &HashSet::new()).is_empty());
+    }
+
+    #[test]
+    fn every_list_says_how_long_it_is_and_those_of_tracks_have_them() {
+        let mut stats = ListeningStats::default();
+        assert!(StatsList::ALL.iter().all(|list| stats.len(*list) == 0));
+        stats.most_played = RankedTracks::new([(track("a", None), 3)]);
+        stats.forgotten = vec![track("b", None), track("c", None)].into();
+        assert_eq!((stats.len(StatsList::MostPlayed), stats.len(StatsList::Forgotten), stats.len(StatsList::Skipped)), (1, 2, 0));
+        let of = |list| stats.tracks(list).map(|of| (of.tracks.len(), of.counts.map(|counts| counts.to_vec())));
+        assert_eq!(of(StatsList::MostPlayed), Some((1, Some(vec![3]))));
+        assert_eq!(of(StatsList::Forgotten), Some((2, None)), "not a ranking");
+        assert_eq!(of(StatsList::TopArtists), None);
+        let of_tracks = StatsList::ALL.iter().filter(|list| stats.tracks(**list).is_some()).count();
+        assert_eq!(of_tracks, 4);
     }
 
     #[test]

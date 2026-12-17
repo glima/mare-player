@@ -226,6 +226,20 @@ stats-since = Tocado aqui desde {$date}
 stats-hours = Horas ouvidas
 stats-clock = Quando você ouve
 stats-most-played = Mais tocadas
-stats-top-artists = Artistas mais explorados
+stats-explored = Artistas mais explorados
 stats-dives = Mergulhos mais profundos
 stats-forgotten = Favoritos esquecidos
+stats-top-artists = Artistas mais tocados
+stats-top-albums = Álbuns mais tocados
+stats-sources = Tocado a partir de
+stats-skipped = Mais puladas
+stats-not-favorites = Muito tocadas, fora das favoritas
+stats-not-followed = Muito tocados, não seguidos
+play-count = {$count} {$count ->
+    [one] reprodução
+   *[other] reproduções
+}
+skip-count = {$count} {$count ->
+    [one] pulo
+   *[other] pulos
+}

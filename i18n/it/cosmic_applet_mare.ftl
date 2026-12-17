@@ -223,6 +223,20 @@ stats-since = Riprodotto qui dal {$date}
 stats-hours = Ore di ascolto
 stats-clock = Quando ascolti
 stats-most-played = I più ascoltati
-stats-top-artists = Artisti più esplorati
+stats-explored = Artisti più esplorati
 stats-dives = Immersioni più profonde
 stats-forgotten = Preferiti dimenticati
+stats-top-artists = Artisti più ascoltati
+stats-top-albums = Album più ascoltati
+stats-sources = Riprodotto da
+stats-skipped = I più saltati
+stats-not-favorites = Ascoltati spesso, non tra i preferiti
+stats-not-followed = Ascoltati spesso, non seguiti
+play-count = {$count} {$count ->
+    [one] ascolto
+   *[other] ascolti
+}
+skip-count = {$count} {$count ->
+    [one] salto
+   *[other] salti
+}

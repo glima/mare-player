@@ -774,7 +774,7 @@ impl AppModel {
                 self.user_favorite_tracks = tracks;
                 match self.view_state {
                     ViewState::FavoriteTracks => self.rebuild_favorites_track_list(),
-                    ViewState::Stats => self.refresh_forgotten_favorites(),
+                    ViewState::Stats | ViewState::StatsList(_) => self.refresh_stats_of_collection(),
                     _ => {}
                 }
                 // Covers load lazily per visible row via get_or_request.
@@ -1144,6 +1144,9 @@ impl AppModel {
                 self.followed_artist_ids = artists.iter().map(|a| a.id.clone()).collect();
                 self.user_followed_artists = artists;
                 self.rebuild_profiles_content();
+                if matches!(self.view_state, ViewState::Stats | ViewState::StatsList(_)) {
+                    self.refresh_stats_of_collection();
+                }
                 Task::none()
             }
             Err(e) => {

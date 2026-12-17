@@ -226,6 +226,17 @@ stats-since = Spelat här sedan {$date}
 stats-hours = Timmar lyssnat
 stats-clock = När du lyssnar
 stats-most-played = Mest spelade
-stats-top-artists = Mest utforskade artister
+stats-explored = Mest utforskade artister
 stats-dives = Djupaste dyken
 stats-forgotten = Bortglömda favoriter
+stats-top-artists = Toppartister
+stats-top-albums = Toppalbum
+stats-sources = Spelat från
+stats-skipped = Mest överhoppade
+stats-not-favorites = Ofta spelade, inte favoriter
+stats-not-followed = Ofta spelade, följs inte
+play-count = {$count} {$count ->
+    [one] spelning
+   *[other] spelningar
+}
+skip-count = {$count}× överhoppad

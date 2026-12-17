@@ -172,8 +172,8 @@
 //! mix or artist it was played from, the quality it was served in, and
 //! whether it was picked or came up in the queue. The history is the
 //! tracks of those that were not skips, and the [stats](#stats) are
-//! counted from them; nothing shows what a play was from, its quality or
-//! whether it was picked yet. Clearing the history forgets them all.
+//! counted from them; nothing shows a play's quality or whether it was
+//! picked yet. Clearing the history forgets them all.
 //!
 //! A new version of the player whose database is laid out differently
 //! starts it afresh, and the history and the stats with it
@@ -188,32 +188,61 @@
 //! time the view is opened. A streaming service counts such things on its
 //! servers; here nothing is sent anywhere to do it.
 //!
+//! The view itself is short:
+//!
 //! - **The totals:** how many tracks, artists and albums were played here,
 //!   how many hours were listened, and since which day.
 //! - **When you listen:** a bar for each hour of the day, the busiest one
 //!   standing out. Pointing at a bar says its hour and its count.
+//! - **A row for each list** that has something in it
+//!   ([`StatsList`](crate::tidal::play_stats::StatsList)), which shows what
+//!   leads the list, or how long it is, and opens it as a page of its own.
+//!
+//! The lists, of [`LIST_ROWS`](crate::tidal::play_stats::LIST_ROWS) rows
+//! at most:
+//!
 //! - **Most played:** the tracks played most often, once any was played
-//!   twice. They play as a list.
+//!   twice, each with its plays.
+//! - **Top artists** and **Top albums:** those played most often.
+//! - **Played from:** the albums, playlists, mixes and artists' pages
+//!   that the most plays were started from. What was played from the
+//!   favourites, the history, search or a track's radio is not here.
 //! - **Most explored artists:** those with the most different tracks played.
 //! - **Deepest dives:** the days most given to one artist, with how many of
 //!   their tracks.
+//! - **Most skipped:** the tracks skipped at least twice, with their skips.
+//! - **Played often, not in favorites:** tracks played at least
+//!   [`NOT_FAVORITE_MIN_PLAYS`](crate::tidal::play_stats::NOT_FAVORITE_MIN_PLAYS)
+//!   times that are not hearted.
+//! - **Played often, not followed:** artists played at least
+//!   [`NOT_FOLLOWED_MIN_PLAYS`](crate::tidal::play_stats::NOT_FOLLOWED_MIN_PLAYS)
+//!   times who are not followed.
 //! - **Forgotten favourites:** the hearted tracks not played here for a
 //!   month ([`FORGOTTEN_AFTER_DAYS`](crate::tidal::play_stats::FORGOTTEN_AFTER_DAYS)),
-//!   those never played here first. The first of them are listed
-//!   ([`FORGOTTEN_ROWS`](crate::views::stats::FORGOTTEN_ROWS)) and the
-//!   heading says how many there are; a row plays from there on, and the
-//!   shuffle button shuffles them all.
+//!   those never played here first. This one is listed whole.
 //!
-//! An artist's row opens their page. A skip is not a play, here as in the
-//! history: the rule is the one by which a listen is reported to TIDAL
+//! A list of tracks plays from the row pressed and has a shuffle button;
+//! a row of any other list opens the page of what it names. The last
+//! three lists set the plays against the collection, which is TIDAL's:
+//! with no favourite tracks, or nobody followed, there is nothing to set
+//! them against, and the list is not there.
+//!
+//! A skip is not a play, here as in the history: the rule is the one by
+//! which a listen is reported to TIDAL
 //! ([`listen_counts`](crate::tidal::play_reporter::listen_counts)), and all
-//! but the hours listened count by it. Hours and days are those of the
-//! time zone each play was heard in. What was played in TIDAL's own apps
-//! is not known here. What each number means is in
+//! but the hours listened and the most skipped count by it. Hours and days
+//! are those of the time zone each play was heard in. What was played in
+//! TIDAL's own apps is not known here, nor is a track's genre, which
+//! TIDAL does not send with it. What each number means is in
 //! [`crate::tidal::play_stats`], and the queries that count them in
 //! [`crate::cache::plays`].
 //!
-//! *Code:* [`AppModel::view_stats`], [`AppModel::load_stats`],
+//! The stats are counted when the view is opened from the menu, and again
+//! when it or one of its lists is come back to: not while a list is on
+//! show, so that a row does not leave from under the pointer.
+//!
+//! *Code:* [`AppModel::view_stats`], [`AppModel::view_stats_list`],
+//! [`AppModel::load_stats`],
 //! [`Db::play_stats`](crate::cache::Db::play_stats).
 //!
 //! # Searching

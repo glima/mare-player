@@ -227,6 +227,24 @@ stats-since = Відтворюється тут з {$date}
 stats-hours = Години прослуховування
 stats-clock = Коли ви слухаєте
 stats-most-played = Найчастіше відтворювані
-stats-top-artists = Найбільш досліджені виконавці
+stats-explored = Найбільш досліджені виконавці
 stats-dives = Найглибші занурення
 stats-forgotten = Забуте улюблене
+stats-top-artists = Топ виконавців
+stats-top-albums = Топ альбомів
+stats-sources = Звідки відтворювалось
+stats-skipped = Найчастіше пропускані
+stats-not-favorites = Часто слухаєте, але не в улюблених
+stats-not-followed = Часто слухаєте, але не підписані
+play-count = {$count} {$count ->
+    [one] прослуховування
+    [few] прослуховування
+    [many] прослуховувань
+   *[other] прослуховувань
+}
+skip-count = {$count} {$count ->
+    [one] пропуск
+    [few] пропуски
+    [many] пропусків
+   *[other] пропусків
+}

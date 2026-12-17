@@ -588,9 +588,14 @@ pub struct AppModel {
     /// Local play history (most-recently-played tracks, persisted to disk)
     pub(crate) play_history: PlayHistory,
     /// What the stats view shows: counted by the database each time that
-    /// view is opened or come back to ([`AppModel::load_stats`]), with the
-    /// forgotten favourites added. `None` until the first answer.
+    /// view or one of its lists is opened or come back to
+    /// ([`AppModel::load_stats`]), with the lists that set the plays
+    /// against the collection added. `None` until the first answer.
     pub(crate) listening_stats: Option<ListeningStats>,
+    /// For the list of the stats on show, if it ranks tracks: what is said
+    /// under each track's title, its artist and what ranked it, in the
+    /// order of [`track_list_arc`](Self::track_list_arc).
+    pub(crate) stats_list_notes: Option<Arc<[String]>>,
     /// The track the user last chose to play, by clicking it, until a play
     /// starts: that play was picked if it is of this track, and brought by
     /// the queue otherwise.
@@ -707,6 +712,8 @@ pub enum ViewState {
     Profiles,
     /// Listening stats view (counted locally from the play history)
     Stats,
+    /// One of the lists of the stats, a page of its own under the stats view
+    StatsList(crate::tidal::play_stats::StatsList),
     /// Settings view
     Settings,
     /// Share prompt dialog (track_id, track_title, album_id, album_title, is_video)

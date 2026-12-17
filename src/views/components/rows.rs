@@ -125,7 +125,7 @@ pub(crate) fn build_track_row<'a>(
 
     let track_info = fading_text_column(vec![
         text(track.title.clone()).size(13).wrapping(Wrapping::None).into(),
-        text(track.artist_name.clone()).size(11).wrapping(Wrapping::None).into(),
+        text(opts.subtitle(track, index).to_string()).size(11).wrapping(Wrapping::None).into(),
     ]);
 
     let duration = container(text(track.duration_display()).size(11).wrapping(Wrapping::None))

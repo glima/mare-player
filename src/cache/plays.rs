@@ -15,7 +15,7 @@
 //! when they are asked for ([`Db::play_stats`]): there is no list of the
 //! history to keep in step with the plays, and no count to keep in step
 //! with either. The skips are kept as what they are, starts with their
-//! few seconds, for what may be asked of them later.
+//! few seconds, and one of the stats is of them.
 //!
 //! This module knows the tables, not the player: its rows are texts and
 //! numbers, and what they mean is the business of who writes them
@@ -90,7 +90,16 @@ pub struct PlayStart {
     pub picked: bool,
 }
 
-/// An artist and how many of their tracks were played.
+/// A track and a count of it: of its plays, or of its skips.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackCount {
+    /// The track.
+    pub track: TrackRow,
+    /// How many.
+    pub count: u32,
+}
+
+/// An artist, how many of their tracks were played, and how often.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArtistCount {
     /// TIDAL's id of the artist.
@@ -101,6 +110,37 @@ pub struct ArtistCount {
     pub cover_url: Option<String>,
     /// How many different tracks.
     pub tracks: u32,
+    /// How many plays of them.
+    pub plays: u32,
+}
+
+/// An album, and how often its tracks were played.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlbumCount {
+    /// TIDAL's id of the album.
+    pub album_id: String,
+    /// Its title.
+    pub title: String,
+    /// The artist of one of its tracks that were played: an album of many
+    /// artists has no one name here.
+    pub artist_name: String,
+    /// Its cover.
+    pub cover_url: Option<String>,
+    /// How many plays of its tracks.
+    pub plays: u32,
+    /// How many different tracks of it.
+    pub tracks: u32,
+}
+
+/// Something tracks were played from, and how many were.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceCount {
+    /// The container.
+    pub source: PlaySource,
+    /// The cover of one of the tracks played from it.
+    pub cover_url: Option<String>,
+    /// How many plays started from it.
+    pub plays: u32,
 }
 
 /// A day on which many tracks of one artist were played.
@@ -109,27 +149,34 @@ pub struct DiveRow {
     /// The day, in days since 1970-01-01, in the time zone the plays were
     /// heard in.
     pub day: i64,
-    /// The artist, and how many of their tracks that day.
+    /// The artist, with their tracks and plays of that day.
     pub artist: ArtistCount,
 }
 
 /// How much of each list [`Db::play_stats`] is asked for.
 #[derive(Debug, Clone, Copy)]
 pub struct StatsLimits {
-    /// How many artists, and how many dives.
-    pub top: u32,
+    /// How many albums, sources, skipped tracks and most explored
+    /// artists.
+    pub rows: u32,
+    /// How many of the most played tracks and of the most played artists:
+    /// more than are listed, since those not among the favourites or the
+    /// followed are picked from them.
+    pub candidates: u32,
+    /// How many dives.
+    pub dives: u32,
     /// Fewest tracks of one artist in one day that make a dive.
     pub dive_min_tracks: u32,
-    /// How many of the most played tracks.
-    pub most_played: u32,
-    /// Fewest plays that put a track among the most played.
-    pub most_played_min: u32,
+    /// Fewest plays that put a track among the most played, and fewest
+    /// skips that put one among the most skipped.
+    pub ranked_min: u32,
 }
 
 /// What the plays add up to: the answer of [`Db::play_stats`].
 ///
-/// All but [`listened_ms`](Self::listened_ms) count the starts that were
-/// not skips ([`COUNTED`]).
+/// All but [`listened_ms`](Self::listened_ms) and
+/// [`most_skipped`](Self::most_skipped) count the starts that were not
+/// skips ([`COUNTED`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PlayStats {
     /// Different tracks and videos played.
@@ -146,11 +193,21 @@ pub struct PlayStats {
     pub first_day: Option<i64>,
     /// Plays in each hour of the day they were heard in, midnight first.
     pub by_hour: [u32; 24],
-    /// The tracks played most often, most first, and of equals the one
-    /// played latest.
-    pub most_played: Vec<TrackRow>,
-    /// The artists with the most tracks played, most first.
-    pub top_artists: Vec<ArtistCount>,
+    /// The tracks played most often, with their plays, most first, and of
+    /// equals the one played latest.
+    pub most_played: Vec<TrackCount>,
+    /// The tracks skipped most often, with their skips, most first, and
+    /// of equals the one started latest.
+    pub most_skipped: Vec<TrackCount>,
+    /// The artists played most often, most first.
+    pub most_played_artists: Vec<ArtistCount>,
+    /// The artists with the most different tracks played, most first.
+    pub most_explored_artists: Vec<ArtistCount>,
+    /// The albums whose tracks were played most often, most first.
+    pub top_albums: Vec<AlbumCount>,
+    /// What the most plays were started from, most first, and of equals
+    /// the one played from latest. Plays from no container are not here.
+    pub sources: Vec<SourceCount>,
     /// The days with the most tracks of one artist, most first, and of
     /// equals the latest.
     pub dives: Vec<DiveRow>,
@@ -173,6 +230,11 @@ const COUNTED: &str = "(p.listened_ms IS NULL OR p.listened_ms >= 30000 \
 
 /// Plays joined to their tracks: what every count is counted from.
 const PLAYS: &str = "play p JOIN track t ON t.id = p.track_id";
+
+/// What is asked of each artist of a query grouped by `t.artist_id`: the
+/// columns [`artist_count`] reads.
+const ARTIST_COLUMNS: &str =
+    "t.artist_id, MAX(t.artist_name) AS name, MAX(t.cover_url), COUNT(DISTINCT p.track_id) AS tracks, COUNT(*) AS plays";
 
 /// The day a play was heard on, in days since 1970-01-01.
 const DAY: &str = "(p.started_at / 1000 + COALESCE(p.utc_offset_s, 0)) / 86400";
@@ -218,15 +280,21 @@ fn track_row(row: &[turso::Value], first: usize) -> Option<TrackRow> {
     })
 }
 
-/// The artist in a row whose columns from `first` are id, name, cover and
-/// count.
+/// The artist in a row whose columns from `first` are those of
+/// [`ARTIST_COLUMNS`].
 fn artist_count(row: &[turso::Value], first: usize) -> Option<ArtistCount> {
     Some(ArtistCount {
         artist_id: text(row, first)?,
         name: text(row, first + 1).unwrap_or_default(),
         cover_url: text(row, first + 2),
         tracks: small_count(row, first + 3),
+        plays: small_count(row, first + 4),
     })
+}
+
+/// The track and its count in a row: the [`TRACK_COLUMNS`], then the count.
+fn track_count(row: &[turso::Value]) -> Option<TrackCount> {
+    Some(TrackCount { track: track_row(row, 0)?, count: small_count(row, 12) })
 }
 
 impl Db {
@@ -431,25 +499,77 @@ impl Db {
              GROUP BY p.track_id HAVING COUNT(*) >= ?1
              ORDER BY plays DESC, latest DESC, t.id LIMIT ?2"
         );
-        let rows = self.select("play_stats most played", &sql, (limits.most_played_min, limits.most_played)).await;
-        stats.most_played = rows.iter().filter_map(|row| track_row(row, 0)).collect();
+        let rows = self.select("play_stats most played", &sql, (limits.ranked_min, limits.candidates)).await;
+        stats.most_played = rows.iter().filter_map(|row| track_count(row)).collect();
 
+        // A skip is a start that does not count.
         let sql = format!(
-            "SELECT t.artist_id, MAX(t.artist_name) AS name, MAX(t.cover_url), COUNT(DISTINCT p.track_id) AS tracks
-             FROM {PLAYS} WHERE {COUNTED} AND t.artist_id IS NOT NULL
-             GROUP BY t.artist_id
-             ORDER BY tracks DESC, name LIMIT ?1"
+            "SELECT {TRACK_COLUMNS}, COUNT(*) AS skips, MAX(p.started_at) AS latest
+             FROM {PLAYS} WHERE NOT {COUNTED}
+             GROUP BY p.track_id HAVING COUNT(*) >= ?1
+             ORDER BY skips DESC, latest DESC, t.id LIMIT ?2"
         );
-        let rows = self.select("play_stats artists", &sql, [limits.top]).await;
-        stats.top_artists = rows.iter().filter_map(|row| artist_count(row, 0)).collect();
+        let rows = self.select("play_stats most skipped", &sql, (limits.ranked_min, limits.rows)).await;
+        stats.most_skipped = rows.iter().filter_map(|row| track_count(row)).collect();
+
+        let artists =
+            format!("SELECT {ARTIST_COLUMNS} FROM {PLAYS} WHERE {COUNTED} AND t.artist_id IS NOT NULL GROUP BY t.artist_id");
+        let sql = format!("{artists} ORDER BY plays DESC, tracks DESC, name LIMIT ?1");
+        let rows = self.select("play_stats artists by plays", &sql, [limits.candidates]).await;
+        stats.most_played_artists = rows.iter().filter_map(|row| artist_count(row, 0)).collect();
+        let sql = format!("{artists} ORDER BY tracks DESC, plays DESC, name LIMIT ?1");
+        let rows = self.select("play_stats artists by tracks", &sql, [limits.rows]).await;
+        stats.most_explored_artists = rows.iter().filter_map(|row| artist_count(row, 0)).collect();
 
         let sql = format!(
-            "SELECT {DAY} AS day, t.artist_id, MAX(t.artist_name) AS name, MAX(t.cover_url), COUNT(DISTINCT p.track_id) AS tracks
+            "SELECT t.album_id, MAX(t.album_name) AS title, MAX(t.artist_name), MAX(t.cover_url),
+                    COUNT(*) AS plays, COUNT(DISTINCT p.track_id) AS tracks
+             FROM {PLAYS} WHERE {COUNTED} AND t.album_id IS NOT NULL
+             GROUP BY t.album_id
+             ORDER BY plays DESC, tracks DESC, title LIMIT ?1"
+        );
+        stats.top_albums = self
+            .select("play_stats albums", &sql, [limits.rows])
+            .await
+            .iter()
+            .filter_map(|row| {
+                Some(AlbumCount {
+                    album_id: text(row, 0)?,
+                    title: text(row, 1).unwrap_or_default(),
+                    artist_name: text(row, 2).unwrap_or_default(),
+                    cover_url: text(row, 3),
+                    plays: small_count(row, 4),
+                    tracks: small_count(row, 5),
+                })
+            })
+            .collect();
+
+        let sql = format!(
+            "SELECT p.source_kind, p.source_id, MAX(p.source_name), MAX(t.cover_url), COUNT(*) AS plays, MAX(p.started_at) AS latest
+             FROM {PLAYS} WHERE {COUNTED} AND p.source_kind IS NOT NULL AND p.source_id IS NOT NULL
+             GROUP BY p.source_kind, p.source_id
+             ORDER BY plays DESC, latest DESC LIMIT ?1"
+        );
+        stats.sources = self
+            .select("play_stats sources", &sql, [limits.rows])
+            .await
+            .iter()
+            .filter_map(|row| {
+                Some(SourceCount {
+                    source: PlaySource { kind: text(row, 0)?, id: text(row, 1)?, name: text(row, 2).unwrap_or_default() },
+                    cover_url: text(row, 3),
+                    plays: small_count(row, 4),
+                })
+            })
+            .collect();
+
+        let sql = format!(
+            "SELECT {DAY} AS day, {ARTIST_COLUMNS}
              FROM {PLAYS} WHERE {COUNTED} AND t.artist_id IS NOT NULL
              GROUP BY day, t.artist_id HAVING COUNT(DISTINCT p.track_id) >= ?1
              ORDER BY tracks DESC, day DESC, name LIMIT ?2"
         );
-        let rows = self.select("play_stats dives", &sql, (limits.dive_min_tracks, limits.top)).await;
+        let rows = self.select("play_stats dives", &sql, (limits.dive_min_tracks, limits.dives)).await;
         stats.dives =
             rows.iter().filter_map(|row| Some(DiveRow { day: integer(row, 0)?, artist: artist_count(row, 1)? })).collect();
 
@@ -459,9 +579,11 @@ impl Db {
 
 #[cfg(test)]
 mod tests {
-    use super::{ArtistCount, Db, DiveRow, PlaySource, PlayStart, PlayStats, StatsLimits, TrackRow};
+    use super::{
+        AlbumCount, ArtistCount, Db, DiveRow, PlaySource, PlayStart, PlayStats, SourceCount, StatsLimits, TrackCount, TrackRow,
+    };
 
-    const LIMITS: StatsLimits = StatsLimits { top: 5, dive_min_tracks: 5, most_played: 10, most_played_min: 2 };
+    const LIMITS: StatsLimits = StatsLimits { rows: 5, candidates: 10, dives: 5, dive_min_tracks: 5, ranked_min: 2 };
 
     /// A day, in milliseconds.
     const DAY_MS: i64 = 86_400_000;
@@ -632,20 +754,25 @@ mod tests {
         db.put_play_start(&thrice, &at(13)).await;
 
         let stats = db.play_stats(LIMITS).await;
-        assert_eq!(stats.most_played, [thrice, unknown, twice, short], "most first, then the latest played");
+        let want = [(thrice, 3), (unknown, 2), (twice, 2), (short, 2)].map(|(track, count)| TrackCount { track, count });
+        assert_eq!(stats.most_played, want, "most first, then the latest played");
+        // What was skipped twice is the other list, which counts skips only.
+        let skipped: Vec<(String, u32)> =
+            stats.most_skipped.into_iter().map(|skipped| (skipped.track.id, skipped.count)).collect();
+        assert_eq!(skipped, [("skipped".to_string(), 2)]);
 
         for n in 0..12 {
             let one = track(&format!("t{n}"), "Can", "x");
             play(&db, &one, 100 + n, 200_000).await;
             play(&db, &one, 200 + n, 200_000).await;
         }
-        let limited = db.play_stats(StatsLimits { most_played: 3, most_played_min: 3, ..LIMITS }).await;
+        let limited = db.play_stats(StatsLimits { candidates: 3, ranked_min: 3, ..LIMITS }).await;
         assert_eq!(limited.most_played.len(), 1, "only one was played three times");
         assert_eq!(db.play_stats(LIMITS).await.most_played.len(), 10);
     }
 
     #[tokio::test]
-    async fn artists_are_ranked_by_tracks_played_then_by_name() {
+    async fn artists_are_ranked_by_plays_and_by_tracks_played() {
         let db = mem_db().await;
         let mut at_ms = 0;
         for (artist, tracks) in [("Can", 3), ("Air", 3), ("Björk", 7), ("Low", 1), ("Neu!", 2), ("Wire", 2), ("Yes", 1)] {
@@ -654,28 +781,94 @@ mod tests {
                 play(&db, &track(&format!("{artist}{n}"), artist, "x"), at_ms, 200_000).await;
             }
         }
-        // The same track again adds nothing, and a skip is no track played.
+        // The same track again is another play and no other track, and a
+        // skip is neither.
         play(&db, &track("Can0", "Can", "x"), 1_000, 200_000).await;
+        for again in 0..9 {
+            play(&db, &track("Low0", "Low", "x"), 2_000 + again, 200_000).await;
+        }
         play(&db, &track("Yes-skipped", "Yes", "x"), 1_001, 1_000).await;
         // A track of nobody known is under no artist.
         play(&db, &TrackRow { artist_id: None, ..track("n", "Nameless", "x") }, 1_002, 200_000).await;
 
-        let ranked: Vec<(String, u32)> =
-            db.play_stats(LIMITS).await.top_artists.into_iter().map(|artist| (artist.name, artist.tracks)).collect();
-        let want =
-            [("Björk", 7), ("Air", 3), ("Can", 3), ("Neu!", 2), ("Wire", 2)].map(|(name, tracks)| (name.to_string(), tracks));
-        assert_eq!(ranked, want);
-        let first = db.play_stats(LIMITS).await.top_artists.into_iter().next();
+        let stats = db.play_stats(LIMITS).await;
+        let ranked = |artists: Vec<ArtistCount>| -> Vec<(String, u32, u32)> {
+            artists.into_iter().map(|artist| (artist.name, artist.tracks, artist.plays)).collect()
+        };
+        let named = |rows: [(&str, u32, u32); 5]| rows.map(|(name, tracks, plays)| (name.to_string(), tracks, plays));
         assert_eq!(
-            first,
-            Some(ArtistCount {
+            ranked(stats.most_explored_artists.clone()),
+            named([("Björk", 7, 7), ("Can", 3, 4), ("Air", 3, 3), ("Neu!", 2, 2), ("Wire", 2, 2)]),
+            "by tracks, then plays, then name"
+        );
+        let by_plays = ranked(stats.most_played_artists);
+        assert_eq!(by_plays.len(), 7, "the candidates are more than the rows");
+        assert_eq!(
+            by_plays.get(..3),
+            Some(named([("Low", 1, 10), ("Björk", 7, 7), ("Can", 3, 4), ("", 0, 0), ("", 0, 0)]).get(..3)).flatten()
+        );
+        assert_eq!(
+            stats.most_explored_artists.first(),
+            Some(&ArtistCount {
                 artist_id: "björk".into(),
                 name: "Björk".into(),
                 cover_url: Some("https://covers.example/Björk6.jpg".into()),
-                tracks: 7
+                tracks: 7,
+                plays: 7,
             }),
             "with a cover of one of the tracks"
         );
+    }
+
+    #[tokio::test]
+    async fn albums_and_sources_are_ranked_by_the_plays_of_them() {
+        let db = mem_db().await;
+        let from = |kind: &str, id: &str, name: &str| Some(PlaySource { kind: kind.into(), id: id.into(), name: name.into() });
+        let mut at_ms = 0;
+        let mut heard = async |track: &TrackRow, source: Option<PlaySource>, listened_ms: i64| {
+            at_ms += 1;
+            db.put_play_start(track, &PlayStart { started_at_ms: at_ms, source, ..PlayStart::default() }).await;
+            db.put_play_length(&track.id, at_ms, listened_ms).await;
+        };
+        let (a, b, c) = (track("a", "Can", "tago"), track("b", "Can", "tago"), track("c", "Air", "moon"));
+        heard(&a, from("album", "tago", "Tago Mago"), 200_000).await;
+        heard(&b, from("album", "tago", "Tago Mago"), 200_000).await;
+        heard(&a, from("playlist", "p1", "Mornings"), 200_000).await;
+        heard(&c, from("playlist", "p1", "Mornings"), 200_000).await;
+        heard(&c, from("playlist", "p1", "Mornings"), 200_000).await;
+        heard(&c, from("mix", "m1", "My Mix"), 200_000).await;
+        // From no container, and a skip: neither is played from anything.
+        heard(&c, None, 200_000).await;
+        heard(&b, from("mix", "m1", "My Mix"), 1_000).await;
+        // A track of no album is under none.
+        heard(&TrackRow { album_id: None, ..track("loose", "Low", "") }, None, 200_000).await;
+
+        let stats = db.play_stats(LIMITS).await;
+        let albums: Vec<(String, String, u32, u32)> = stats
+            .top_albums
+            .iter()
+            .map(|album| (album.album_id.clone(), album.title.clone(), album.plays, album.tracks))
+            .collect();
+        assert_eq!(albums, [("moon".into(), "Album moon".into(), 4, 1), ("tago".into(), "Album tago".into(), 3, 2)]);
+        assert_eq!(
+            stats.top_albums.first(),
+            Some(&AlbumCount {
+                album_id: "moon".into(),
+                title: "Album moon".into(),
+                artist_name: "Air".into(),
+                cover_url: Some("https://covers.example/c.jpg".into()),
+                plays: 4,
+                tracks: 1,
+            })
+        );
+        let sources: Vec<(String, String, String, u32)> = stats
+            .sources
+            .iter()
+            .map(|SourceCount { source, plays, .. }| (source.kind.clone(), source.id.clone(), source.name.clone(), *plays))
+            .collect();
+        let want = [("playlist", "p1", "Mornings", 3), ("album", "tago", "Tago Mago", 2), ("mix", "m1", "My Mix", 1)];
+        assert_eq!(sources, want.map(|(kind, id, name, plays)| (kind.to_string(), id.to_string(), name.to_string(), plays)));
+        assert!(stats.sources.iter().all(|source| source.cover_url.is_some()), "with a cover of one of the tracks");
     }
 
     #[tokio::test]
@@ -704,7 +897,7 @@ mod tests {
         let want = [("Can", 20, 9), ("Can", 30, 6), ("Air", 20, 6)].map(|(name, day, tracks)| (name.to_string(), day, tracks));
         assert_eq!(dives, want, "deepest first, then the more recent");
 
-        let one = db.play_stats(StatsLimits { top: 1, dive_min_tracks: 9, ..LIMITS }).await.dives;
+        let one = db.play_stats(StatsLimits { dives: 1, dive_min_tracks: 9, ..LIMITS }).await.dives;
         assert_eq!(one.iter().map(|DiveRow { day, .. }| *day).collect::<Vec<_>>(), [20]);
     }
 }

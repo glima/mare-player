@@ -226,6 +226,17 @@ stats-since = Hier gespielt seit {$date}
 stats-hours = Stunden gehört
 stats-clock = Wann Sie hören
 stats-most-played = Am häufigsten gespielt
-stats-top-artists = Am meisten erkundete Künstler
+stats-explored = Am meisten erkundete Künstler
 stats-dives = Tiefste Tauchgänge
 stats-forgotten = Vergessene Favoriten
+stats-top-artists = Top-Künstler
+stats-top-albums = Top-Alben
+stats-sources = Abgespielt aus
+stats-skipped = Am häufigsten übersprungen
+stats-not-favorites = Oft gespielt, kein Favorit
+stats-not-followed = Oft gespielt, nicht gefolgt
+play-count = {$count} {$count ->
+    [one] Wiedergabe
+   *[other] Wiedergaben
+}
+skip-count = {$count}× übersprungen

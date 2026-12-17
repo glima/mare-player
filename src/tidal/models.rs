@@ -726,6 +726,14 @@ impl PlaybackSourceKind {
             Self::Track => None,
         }
     }
+
+    /// The kind kept in the database under `name` ([`log_name`](Self::log_name)).
+    /// `None` for a name this version does not know.
+    pub fn from_log_name(name: &str) -> Option<Self> {
+        [Self::Album, Self::Playlist, Self::Mix, Self::Artist, Self::TrackRadio]
+            .into_iter()
+            .find(|kind| kind.log_name() == Some(name))
+    }
 }
 
 /// Resolved source for a playback session: the kind of container, its

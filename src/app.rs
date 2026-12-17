@@ -109,6 +109,7 @@ impl cosmic::Application for AppModel {
             user_profile: None,
             play_history,
             listening_stats: None,
+            stats_list_notes: None,
             picked_track_id: None,
             track_list_arc: Arc::from([]),
             history_filter_visible: false,
@@ -676,6 +677,10 @@ impl cosmic::Application for AppModel {
             Message::ShowSettings => self.handle_show_settings(),
             Message::ShowHistory => self.handle_show_history(),
             Message::ShowStats => self.handle_show_stats(),
+            Message::ShowStatsList(list) => {
+                self.handle_show_stats_list(list);
+                Task::none()
+            }
             Message::ToggleHistoryFilter => {
                 self.history_filter_visible = !self.history_filter_visible;
                 if self.history_filter_visible {
@@ -1043,7 +1048,7 @@ impl cosmic::Application for AppModel {
                         self.rebuild_history_track_list();
                         Task::none()
                     }
-                    crate::state::ViewState::Stats => self.load_stats(),
+                    crate::state::ViewState::Stats | crate::state::ViewState::StatsList(_) => self.load_stats(),
                     _ => Task::none(),
                 }
             }

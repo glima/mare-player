@@ -226,6 +226,20 @@ stats-since = Played here since {$date}
 stats-hours = Hours listened
 stats-clock = When you listen
 stats-most-played = Most played
-stats-top-artists = Most explored artists
+stats-explored = Most explored artists
 stats-dives = Deepest dives
 stats-forgotten = Forgotten favorites
+stats-top-artists = Top artists
+stats-top-albums = Top albums
+stats-sources = Played from
+stats-skipped = Most skipped
+stats-not-favorites = Played often, not in favorites
+stats-not-followed = Played often, not followed
+play-count = {$count} {$count ->
+    [one] play
+   *[other] plays
+}
+skip-count = {$count} {$count ->
+    [one] skip
+   *[other] skips
+}

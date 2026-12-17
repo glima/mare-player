@@ -78,26 +78,38 @@ pub(crate) fn source_row(source: &crate::tidal::models::PlaybackSource) -> Optio
 
 /// How much of each of the stats' lists the database is asked for.
 pub(crate) fn stats_limits() -> crate::cache::plays::StatsLimits {
-    use crate::tidal::play_stats::{DIVE_MIN_TRACKS, MOST_PLAYED_LIMIT, MOST_PLAYED_MIN, TOP_LIMIT};
+    use crate::tidal::play_stats::{CANDIDATES, DIVE_MIN_TRACKS, DIVES_LIMIT, LIST_ROWS, RANKED_MIN};
     crate::cache::plays::StatsLimits {
-        top: TOP_LIMIT,
+        rows: u32::try_from(LIST_ROWS).unwrap_or(u32::MAX),
+        candidates: CANDIDATES,
+        dives: DIVES_LIMIT,
         dive_min_tracks: DIVE_MIN_TRACKS,
-        most_played: MOST_PLAYED_LIMIT,
-        most_played_min: MOST_PLAYED_MIN,
+        ranked_min: RANKED_MIN,
     }
 }
 
 /// The stats as the view is given them: what the database counted, as the
-/// player's types. The forgotten favourites are not the database's to
-/// count, and are left empty.
+/// player's types, each list cut to the rows it has
+/// ([`LIST_ROWS`](crate::tidal::play_stats::LIST_ROWS)). The lists that
+/// set the plays against the collection are not the database's to make,
+/// and are left empty.
 pub(crate) fn stats_from_rows(rows: crate::cache::plays::PlayStats) -> crate::tidal::play_stats::ListeningStats {
-    use crate::tidal::play_stats::{ArtistTally, Dive, ListeningStats, date_of_day};
+    use crate::tidal::models::PlaybackSourceKind;
+    use crate::tidal::play_stats::{
+        AlbumTally, ArtistTally, Candidates, Dive, LIST_ROWS, ListeningStats, RankedTracks, SourceTally, date_of_day,
+    };
     let tally = |artist: crate::cache::plays::ArtistCount| ArtistTally {
         artist_id: artist.artist_id,
         name: artist.name,
         cover_url: artist.cover_url,
         tracks: artist.tracks,
+        plays: artist.plays,
     };
+    let ranked = |tracks: Vec<crate::cache::plays::TrackCount>| {
+        RankedTracks::new(tracks.into_iter().map(|counted| (track_from_row(counted.track), counted.count)))
+    };
+    let candidates =
+        Candidates { tracks: ranked(rows.most_played), artists: rows.most_played_artists.into_iter().map(tally).collect() };
     ListeningStats {
         tracks: rows.tracks,
         artists: rows.artists,
@@ -105,14 +117,46 @@ pub(crate) fn stats_from_rows(rows: crate::cache::plays::PlayStats) -> crate::ti
         listened_ms: rows.listened_ms,
         since: rows.first_day.and_then(date_of_day),
         by_hour: rows.by_hour,
-        most_played: rows.most_played.into_iter().map(track_from_row).collect(),
-        top_artists: rows.top_artists.into_iter().map(tally).collect(),
+        most_played: candidates.tracks.first(LIST_ROWS),
+        most_skipped: ranked(rows.most_skipped),
+        top_artists: candidates.artists.iter().take(LIST_ROWS).cloned().collect(),
+        explored: rows.most_explored_artists.into_iter().map(tally).collect(),
+        top_albums: rows
+            .top_albums
+            .into_iter()
+            .map(|album| AlbumTally {
+                album_id: album.album_id,
+                title: album.title,
+                artist_name: album.artist_name,
+                cover_url: album.cover_url,
+                plays: album.plays,
+            })
+            .collect(),
+        // What was played from a track's radio has no page to open by its
+        // id alone, and is left out; so is a kind this version does not
+        // know.
+        sources: rows
+            .sources
+            .into_iter()
+            .filter_map(|counted| {
+                let kind = PlaybackSourceKind::from_log_name(&counted.source.kind)
+                    .filter(|kind| *kind != PlaybackSourceKind::TrackRadio)?;
+                Some(SourceTally {
+                    kind,
+                    id: counted.source.id,
+                    name: counted.source.name,
+                    cover_url: counted.cover_url,
+                    plays: counted.plays,
+                })
+            })
+            .collect(),
         dives: rows
             .dives
             .into_iter()
             .filter_map(|dive| Some(Dive { day: date_of_day(dive.day)?, artist: tally(dive.artist) }))
             .collect(),
-        forgotten: std::sync::Arc::from([]),
+        candidates,
+        ..ListeningStats::default()
     }
 }
 
@@ -896,7 +940,17 @@ mod play_row_tests {
 
     #[test]
     fn the_databases_counts_become_the_views_stats() {
-        let artist = |tracks| ArtistCount { artist_id: "9".into(), name: "Can".into(), cover_url: None, tracks };
+        use crate::cache::plays::{AlbumCount, SourceCount, TrackCount, TrackRow};
+        use crate::tidal::models::PlaybackSourceKind;
+        use crate::tidal::play_stats::LIST_ROWS;
+        let artist =
+            |tracks| ArtistCount { artist_id: "9".into(), name: "Can".into(), cover_url: None, tracks, plays: tracks + 1 };
+        let counted = |id: String, count| TrackCount { track: TrackRow { id, title: "T".into(), ..Default::default() }, count };
+        let from = |kind: &str, plays| SourceCount {
+            source: PlaySource { kind: kind.into(), id: "7".into(), name: "From".into() },
+            cover_url: None,
+            plays,
+        };
         let rows = PlayStats {
             tracks: 3,
             artists: 2,
@@ -904,8 +958,22 @@ mod play_row_tests {
             listened_ms: 7_200_000,
             first_day: Some(20_794),
             by_hour: [1; 24],
-            most_played: vec![crate::cache::plays::TrackRow { id: "1".into(), title: "T".into(), ..Default::default() }],
-            top_artists: vec![artist(3)],
+            // More than a list has rows: those past them are candidates only.
+            most_played: (0..LIST_ROWS as u32 + 5).map(|n| counted(n.to_string(), 100 - n)).collect(),
+            most_skipped: vec![counted("skipped".into(), 4)],
+            most_played_artists: vec![artist(3)],
+            most_explored_artists: vec![artist(8)],
+            top_albums: vec![AlbumCount {
+                album_id: "5".into(),
+                title: "Tago Mago".into(),
+                artist_name: "Can".into(),
+                cover_url: None,
+                plays: 6,
+                tracks: 2,
+            }],
+            // A track's radio has no page to open, and a kind this version
+            // does not know has none either.
+            sources: vec![from("playlist", 9), from("track_radio", 8), from("album", 7), from("hologram", 6), from("mix", 5)],
             // A day no calendar has is left out, not shown as another.
             dives: vec![DiveRow { day: 20_793, artist: artist(5) }, DiveRow { day: i64::MAX, artist: artist(6) }],
         };
@@ -913,15 +981,31 @@ mod play_row_tests {
         assert_eq!((stats.tracks, stats.artists, stats.albums, stats.hours()), (3, 2, 1, 2));
         assert_eq!(stats.since, "2026-12-07".parse().ok());
         assert_eq!(stats.by_hour, [1; 24]);
-        assert_eq!(stats.most_played.iter().map(|track| track.id.as_str()).collect::<Vec<_>>(), ["1"]);
+        assert_eq!((stats.most_played.tracks.len(), stats.most_played.counts.len()), (LIST_ROWS, LIST_ROWS));
+        assert_eq!(stats.most_played.tracks.first().map(|track| track.id.as_str()), Some("0"));
+        assert_eq!(stats.most_played.counts.first(), Some(&100));
+        assert_eq!(stats.candidates.tracks.tracks.len(), LIST_ROWS + 5);
+        assert_eq!(stats.most_skipped.tracks.iter().map(|track| track.id.as_str()).collect::<Vec<_>>(), ["skipped"]);
+        assert_eq!(stats.most_skipped.counts.as_ref(), [4]);
+        let tallies = |artists: &[crate::tidal::play_stats::ArtistTally]| {
+            artists.iter().map(|artist| (artist.name.clone(), artist.tracks, artist.plays)).collect::<Vec<_>>()
+        };
+        assert_eq!(tallies(&stats.top_artists), [("Can".to_string(), 3, 4)]);
+        assert_eq!(tallies(&stats.candidates.artists), tallies(&stats.top_artists));
+        assert_eq!(tallies(&stats.explored), [("Can".to_string(), 8, 9)]);
         assert_eq!(
-            stats.top_artists.iter().map(|artist| (artist.name.as_str(), artist.tracks)).collect::<Vec<_>>(),
-            [("Can", 3)]
+            stats.top_albums.iter().map(|album| (album.album_id.as_str(), album.title.as_str(), album.plays)).collect::<Vec<_>>(),
+            [("5", "Tago Mago", 6)]
+        );
+        assert_eq!(
+            stats.sources.iter().map(|source| (source.kind.clone(), source.plays)).collect::<Vec<_>>(),
+            [(PlaybackSourceKind::Playlist, 9), (PlaybackSourceKind::Album, 7), (PlaybackSourceKind::Mix, 5)]
         );
         assert_eq!(
             stats.dives.iter().map(|dive| (dive.day.to_string(), dive.artist.tracks)).collect::<Vec<_>>(),
             [("2026-12-06".to_string(), 5)]
         );
         assert!(stats.forgotten.is_empty(), "not the database's to say");
+        assert!(stats.not_favorites.tracks.is_empty() && stats.not_followed.is_empty(), "nor these");
     }
 }
