@@ -582,7 +582,7 @@
 //! | `base64`, `serde_urlencoded` | A manifest as a `data:` URI; the authorize URL |
 //! | `dirs`, `open` | Where the cache and the pictures go; opening the sign-in page |
 //! | `parking_lot` | The lock around the spectrum analyzer |
-//! | `pprof`, `signal-hook` | The profiler of debug builds; not in a release |
+//! | `pprof`, `signal-hook` | The profiler: one samples and draws the flame graph, the other hears the `SIGUSR1` that starts it. Only with the `profiling` feature; not in a release |
 //!
 //! `mare-video-window` depends on `gstreamer` alone.
 //!

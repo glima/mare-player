@@ -26,9 +26,9 @@ allow = [
 
 # CDDL is not GPL-compatible, so this one is scoped rather than allowed:
 # inferno renders the flamegraph for the SIGUSR1 profiler, which is compiled
-# only under `cfg(debug_assertions)` and stripped from release builds — the
-# ones that get distributed. If the profiler ever ships in a release binary,
-# this exception has to go and pprof with it.
+# only with the `profiling` feature, and the builds that get distributed are
+# made without it. If the profiler ever ships in a release binary, this
+# exception has to go and pprof with it.
 exceptions = [
     { crate = "inferno", allow = ["CDDL-1.0"] },
 ]

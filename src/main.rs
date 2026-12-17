@@ -10,15 +10,15 @@
 #[cfg(not(feature = "panel-applet"))]
 use cosmic::iced::core::layout::Limits;
 
-// On-demand profiling (debug builds only, Linux).
-//   cargo build              → profiler is embedded automatically
+// On-demand profiling (the `profiling` feature, Linux).
+//   just build-debug         → the debug recipes build with the feature
 //   kill -USR1 <pid>         → samples for 10 s
 //   open /tmp/mare-flamegraph.svg
-#[cfg(all(debug_assertions, target_os = "linux"))]
+#[cfg(all(feature = "profiling", target_os = "linux"))]
 use pprof::ProfilerGuard;
-#[cfg(all(debug_assertions, target_os = "linux"))]
+#[cfg(all(feature = "profiling", target_os = "linux"))]
 use signal_hook::{consts::SIGUSR1, iterator::Signals};
-#[cfg(all(debug_assertions, target_os = "linux"))]
+#[cfg(all(feature = "profiling", target_os = "linux"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use cosmic_applet_mare::i18n;
@@ -28,7 +28,7 @@ use tracing_subscriber::{EnvFilter, fmt, prelude::*};
 
 /// Start a background thread that waits for SIGUSR1, then samples for 10 s
 /// and writes a flamegraph SVG to `/tmp/mare-flamegraph.svg`.
-#[cfg(all(debug_assertions, target_os = "linux"))]
+#[cfg(all(feature = "profiling", target_os = "linux"))]
 fn start_pprof_profiler() -> std::sync::Arc<AtomicBool> {
     use std::fs::File;
 
@@ -176,9 +176,9 @@ fn main() -> cosmic::iced::Result {
         let _ = console_reload.reload(filter);
     }));
 
-    // Start the on-demand pprof profiler (debug builds only, no-op in release).
+    // Start the on-demand pprof profiler (builds with the `profiling` feature).
     // Send SIGUSR1 to the process to capture a 10 s flamegraph.
-    #[cfg(all(debug_assertions, target_os = "linux"))]
+    #[cfg(all(feature = "profiling", target_os = "linux"))]
     let _pprof_running = start_pprof_profiler();
 
     // Get the system's preferred languages.

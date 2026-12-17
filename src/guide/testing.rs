@@ -207,8 +207,9 @@
 //!
 //! A change to the UI wants trying in both builds: the tests will not say
 //! that a popup looks wrong. A debug build marks itself on
-//! the main menu, and on `kill -USR1` writes a flame graph of the next ten
-//! seconds to `/tmp/mare-flamegraph.svg`. Ctrl+Shift+S saves a picture of
+//! the main menu, and one made by `just build-debug` or `just run-debug`
+//! (the `profiling` feature) on `kill -USR1` writes a flame graph of the
+//! next ten seconds to `/tmp/mare-flamegraph.svg`. Ctrl+Shift+S saves a picture of
 //! the window to `~/Pictures`.
 //!
 //! All but the most frequent messages `update` handles are in the log, so

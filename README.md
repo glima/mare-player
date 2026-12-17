@@ -317,7 +317,7 @@ A [justfile](./justfile) provides all common workflows:
 |---|---|
 | `just` | Build applet with release profile (default) |
 | `just build-release` | Build applet with release profile |
-| `just build-debug` | Build applet with debug profile |
+| `just build-debug` | Build applet with debug profile (and the `SIGUSR1` profiler, as every debug recipe) |
 | `just build-release-standalone` | Build standalone window app (release) |
 | `just build-debug-standalone` | Build standalone window app (debug) |
 | `just build-vendored` | Build applet with vendored dependencies |

@@ -517,9 +517,10 @@
 //!   but the most frequent, at a level that fits how often each comes.
 //! - **Ctrl+Shift+S** saves a picture of the player's window to
 //!   `~/Pictures`.
-//! - **A debug build** marks itself on the main menu, and on `SIGUSR1`
-//!   samples itself for ten seconds and writes a flame graph to
-//!   `/tmp/mare-flamegraph.svg`.
+//! - **A debug build** marks itself on the main menu.
+//! - **A build with the `profiling` feature**, which the debug recipes of
+//!   the justfile make and no release is, on `SIGUSR1` samples itself for
+//!   ten seconds and writes a flame graph to `/tmp/mare-flamegraph.svg`.
 //!
 //! *Code:* `src/main.rs`, [`AppModel::handle_take_screenshot`].
 //!

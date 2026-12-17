@@ -38,13 +38,15 @@ clean-vendor:
 # `cargo clean` and removes vendored dependencies
 clean-dist: clean clean-vendor
 
-# Compiles with debug profile
+# Compiles with debug profile, and with the SIGUSR1 profiler, as every debug
+# recipe does (the `profiling` feature: see Cargo.toml)
 build-debug *args:
-    cargo build {{ args }}
+    cargo build --features profiling {{ args }}
 
 # Compiles with release profile (applet + the mare-video-window companion that
 # renders popped-out videos out of process)
-build-release *args: (build-debug '--release' args)
+build-release *args:
+    cargo build --release {{ args }}
     cargo build --release -p {{ video-window-name }} {{ args }}
 
 # Compiles release profile with vendored dependencies
@@ -70,7 +72,7 @@ build-srpm ref='HEAD' release='1':
 # The standalone top-level window can use the GPU, so it keeps the `wgpu`
 # feature (the applet build omits it and renders on tiny_skia — see Cargo.toml).
 build-debug-standalone *args:
-    cargo build --no-default-features --features wgpu {{ args }}
+    cargo build --no-default-features --features wgpu,profiling {{ args }}
     cp -f {{ cargo-target-dir / 'debug' / name }} {{ cargo-target-dir / 'debug' / standalone-name }}
 
 # Compiles standalone (no panel applet) with release profile, renames binary
@@ -141,7 +143,7 @@ check *args:
             --ignore RUSTSEC-2026-0186 `# memmap2 0.8 (unsound) — via xkbcommon 0.7 → iced_winit → libcosmic. Everything else here is already on the unaffected 0.9.11; clears when iced_winit moves to xkbcommon 0.9, which asks for memmap2 ^0.9` \
             --ignore RUSTSEC-2026-0192 `# ttf-parser (unmaintained) — via fontdb → cosmic-text, owned_ttf_parser → ab_glyph → accesskit_winit, and rustybuzz → resvg; all three land in libcosmic` \
             --ignore RUSTSEC-2026-0206 `# rustybuzz (unmaintained) — via resvg/usvg → iced_tiny_skia → iced → libcosmic (SVG/text shaping)` \
-            --ignore RUSTSEC-2026-0194 `# quick-xml DoS — via pprof→inferno 0.11→quick-xml 0.26; the SIGUSR1 flamegraph profiler is debug-builds-only and parses its own output, never untrusted input. pprof 0.15 (latest) pins inferno ^0.11, so the fixed quick-xml >=0.41 is out of reach until pprof moves to inferno 0.12` \
+            --ignore RUSTSEC-2026-0194 `# quick-xml DoS — via pprof→inferno 0.11→quick-xml 0.26; the SIGUSR1 flamegraph profiler is in builds with the profiling feature only, which no release is, and parses its own output, never untrusted input. pprof 0.15 (latest) pins inferno ^0.11, so the fixed quick-xml >=0.41 is out of reach until pprof moves to inferno 0.12` \
             --ignore RUSTSEC-2026-0195 `# quick-xml DoS — same pprof→inferno→quick-xml 0.26 path. (The old wayland-scanner path is fixed: 0.31.11 moved to quick-xml 0.41.)` \
             --ignore RUSTSEC-2026-0253 `# lru (unsound) — via cryoglyph → iced → libcosmic, which requires lru ^0.16 while the fix landed in 0.18.2, so cargo cannot reach it. The unsoundness needs a key whose Drop panics under catch_unwind; cryoglyph's single cache is keyed by cosmic-text's CacheKey, a Copy struct of integers with no Drop at all. Clears when cryoglyph moves to lru 0.18`
     else
@@ -352,7 +354,7 @@ run-standalone *args: build-release-standalone
 
 # Run the application for testing purposes
 run-debug *args:
-    env RUST_BACKTRACE=full cargo run {{ args }}
+    env RUST_BACKTRACE=full cargo run --features profiling {{ args }}
 
 # Run standalone (no panel applet) for testing purposes
 run-standalone-debug *args: build-debug-standalone

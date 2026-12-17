@@ -39,6 +39,11 @@ panel-applet = ["libcosmic/applet", "libcosmic/applet-token"]
 # is what the stock COSMIC applets use and is far cheaper for our 2D content
 # (lists, album art, the fill_quad spectrum bars, the text fade).
 wgpu = ["libcosmic/wgpu"]
+# The on-demand profiler (Linux): SIGUSR1 samples the player for 10 s and
+# writes /tmp/mare-flamegraph.svg. Off unless asked for, so a released build
+# neither carries it nor compiles pprof and signal-hook; the debug recipes of
+# the justfile (`just build-debug`, `just run-debug`, …) ask for it.
+profiling = ["dep:pprof", "dep:signal-hook"]
 
 
 [dependencies]
@@ -108,12 +113,11 @@ uuid = { version = "1.23.2", features = ["v4"] }
 serde_urlencoded = "0.7.1"
 unicode-normalization = "0.1.26"
 
-# On-demand profiling: automatically available in debug builds (cfg(debug_assertions)).
-# Send SIGUSR1 to the process → samples for 10 s → writes /tmp/mare-flamegraph.svg.
-# In release builds the code is gated out and LTO strips the deps.
+# The `profiling` feature's two: pprof samples and draws the flame graph,
+# signal-hook hears the SIGUSR1 that starts it. See [features].
 [target.'cfg(target_os = "linux")'.dependencies]
-pprof = { version = "0.15", default-features = false, features = ["flamegraph"] }
-signal-hook = "0.4"
+pprof = { version = "0.15", default-features = false, features = ["flamegraph"], optional = true }
+signal-hook = { version = "0.4", optional = true }
 
 [dependencies.i18n-embed]
 version = "0.16"
