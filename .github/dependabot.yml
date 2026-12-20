@@ -4,6 +4,14 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    groups:
+      # init, analyze and upload-sarif are released together, and CodeQL
+      # refuses to run a workflow whose steps are not all of one version.
+      # One pull request for all of them, so none is merged ahead of the
+      # others.
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
 
   # What the website is built with (three.js, esbuild, glTF Transform).
   # Never ships in the player.
