@@ -360,7 +360,13 @@ run-debug *args:
 run-standalone-debug *args: build-debug-standalone
     env RUST_BACKTRACE=full {{ cargo-target-dir / 'debug' / standalone-name }} {{ args }}
 
-# Internal: install binary from the given profile plus shared resources
+# Internal: install binary from the given profile plus shared resources.
+#
+# Installed onto this machine (no `rootdir`, which is a package being put
+# together), the applet the panel runs is told to end last, and the panel
+# starts the one just installed in its place (see `tools/restart-applet.sh`):
+# the panel itself, and whatever else is on it, goes on as it was. What was
+# playing stops. Best-effort, like the `tidal://` association before it.
 [private]
 _install profile:
     install -Dm0755 {{ cargo-target-dir / profile / name }} {{ bin-dst }}
@@ -379,6 +385,11 @@ _install profile:
     # sign-in silently falls back to the paste box. Best-effort either way.
     -update-desktop-database {{ base-dir }}/share/applications 2>/dev/null
     -{{ as-invoking-user }} xdg-mime default io.github.cosmic-applet-mare.desktop x-scheme-handler/tidal
+    -{{ if rootdir == '' { 'sh tools/restart-applet.sh ' + bin-dst + ' ' + appid } else { 'true' } }}
+
+# Has the panel swap the applet it runs for the installed one, the panel itself left running (`install` ends with it)
+restart:
+    sh tools/restart-applet.sh {{ bin-dst }} {{ appid }}
 
 # Internal: install standalone binary from the given profile plus shared resources.
 

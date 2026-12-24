@@ -246,6 +246,11 @@ just build-release-standalone
 just install-standalone
 ```
 
+Installing the applet over one that is running swaps it where it is: the
+one on the panel is told to end, and the panel starts the new one in its
+place. The panel itself is not restarted, so what else is on it goes on as
+it was; what was playing stops. `just restart` does the swap alone.
+
 ## Usage
 
 ### First-time Setup
@@ -339,7 +344,8 @@ A [justfile](./justfile) provides all common workflows:
 | `just site-open` | Assemble the website, serve it locally and open it in the browser |
 | `just bloat-check` | Analyze binary size by crate/function |
 | `just stats` | Code statistics via tokei |
-| `just install` | Install applet system-wide |
+| `just install` | Install applet system-wide, and swap the one on the panel for it |
+| `just restart` | Only the swap: the panel starts the installed applet in place of the one it runs |
 | `just install-debug` | Install applet (debug build) |
 | `just install-standalone` | Install standalone app system-wide |
 | `just install-standalone-debug` | Install standalone app (debug build) |

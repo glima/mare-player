@@ -201,7 +201,8 @@
 //! just run-standalone       # the window
 //! RUST_LOG=debug just run   # more of the log; the level set in Settings applies otherwise
 //!
-//! just install              # into /usr, to try it in the panel (needs sudo)
+//! just install              # into /usr (needs sudo); the panel then runs it in place of the old one
+//! just restart              # only that swap, as yourself
 //! journalctl --user _COMM=cosmic-panel -f | grep --line-buffered cosmic-applet-mare
 //! ```
 //!
