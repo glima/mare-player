@@ -75,7 +75,11 @@ pub async fn start_login_uri_service() -> Result<mpsc::UnboundedReceiver<String>
     let (uri_tx, uri_rx) = mpsc::unbounded_channel();
 
     // zbus defers builder errors (bus address, name, object path) to build().
+    // The name is the first player's to keep: one started beside it does
+    // not take it over, and goes without (see `redirect_uri`).
     let connection = Builder::session()
+        .allow_name_replacements(false)
+        .replace_existing_names(false)
         .name(BUS_NAME)
         .serve_at(OBJECT_PATH, LoginCallback { uri_tx })
         .build()
@@ -231,8 +235,14 @@ pub fn handler_is_registered() -> bool {
 }
 
 /// The redirect URI to ask TIDAL for, given how this desktop is set up.
+///
+/// The callback one only where a link would come to this process: the
+/// desktop sends `tidal://` links to Maré, and this is the player that
+/// receives them ([`start_login_uri_service`]). A second player, started
+/// beside one that has the bus name, would wait for a link that goes to
+/// the first.
 pub fn redirect_uri() -> &'static str {
-    if handler_is_registered() { CALLBACK_REDIRECT_URI } else { PASTE_REDIRECT_URI }
+    if CONNECTION.get().is_some() && handler_is_registered() { CALLBACK_REDIRECT_URI } else { PASTE_REDIRECT_URI }
 }
 
 #[cfg(test)]

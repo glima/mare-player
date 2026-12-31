@@ -786,7 +786,11 @@ pub async fn start_mpris_service() -> Result<(MprisHandle, mpsc::UnboundedReceiv
     let bus_name = format!("org.mpris.MediaPlayer2.{}", MPRIS_NAME);
 
     // zbus defers builder errors (bus address, name, object paths) to build().
+    // The name is the first player's to keep: one started beside it does
+    // not take the media keys from the one that is playing.
     let connection = Builder::session()
+        .allow_name_replacements(false)
+        .replace_existing_names(false)
         .name(bus_name.as_str())
         .serve_at(MPRIS_OBJECT_PATH, MprisRoot { command_tx: command_tx.clone() })
         .serve_at(MPRIS_OBJECT_PATH, MprisPlayer { command_tx: command_tx.clone(), state_rx: state_rx.clone() })
