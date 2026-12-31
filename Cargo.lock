@@ -1268,7 +1268,7 @@ dependencies = [
 
 [[package]]
 name = "cosmic-ext-applet-mare"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -4344,7 +4344,7 @@ dependencies = [
 
 [[package]]
 name = "mare-video-window"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "gstreamer",
 ]
