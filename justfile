@@ -164,6 +164,8 @@ check *args:
     else
         echo "cargo-audit not found, skipping security audit (install with: cargo install cargo-audit)"
     fi
+    echo "Running npm audit for security vulnerabilities..."
+    just npm-audit
     echo "Checking i18n locale completeness..."
     just i18n-check
 
@@ -294,6 +296,24 @@ mermaid-check:
     else
         node tools/mermaid-check/check.mjs src mare-video-window/src
     fi
+
+# Ask npm's registry for advisories against what the npm lockfiles name:
+# the tools of the website (site) and of the diagram check
+# (tools/mermaid-check), and any lockfile added beside them. The lockfiles
+# are all that is read, so nothing has to be installed. Needs npm and the
+# network.
+npm-audit:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! command -v npm >/dev/null 2>&1; then
+        echo "npm not found, skipping the audit of the npm lockfiles (install Node.js 20 or newer)"
+        exit 0
+    fi
+    mapfile -t lockfiles < <(git ls-files ':(glob)**/package-lock.json')
+    for lockfile in "${lockfiles[@]}"; do
+        echo "$lockfile"
+        npm audit --prefix "$(dirname "$lockfile")" --package-lock-only
+    done
 
 # Assemble the project website (site/ plus artwork from resources/) into
 # target/site, exactly as the Pages workflow publishes it: the pages, the

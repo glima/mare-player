@@ -114,6 +114,9 @@ cargo fmt --all     # or `just fmt`
 - **`cargo audit`** fails on advisories. If an advisory is unreachable or
   unfixable from here, it goes in the ignore list in the `justfile` with the
   dependency path, why it can't bite, and what clears it — not just an ID.
+- **`just npm-audit`** fails on advisories against what the npm lockfiles
+  name: the tools of the website and of the diagram check. It reads the
+  lockfiles alone, and is skipped without `npm`.
 - **`just i18n-check`** fails when a locale is missing keys that `i18n/en/`
   has. Adding a UI string means adding it to all locales; leaving one out
   breaks the build rather than falling back silently.

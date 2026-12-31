@@ -150,6 +150,7 @@
 //! | `just mermaid-check` | A diagram in these pages that does not parse |
 //! | `cargo deny check licenses` | A dependency under a licence that is not on the list |
 //! | `cargo audit` | A security advisory against a dependency, unless listed with the reason it cannot bite |
+//! | `just npm-audit` | A security advisory against a package the website's tools or the diagram check install with npm |
 //! | `just i18n-check` | A language missing a string the English has |
 //!
 //! A tool that is not installed is skipped with a line saying so, which is

@@ -347,6 +347,7 @@ A [justfile](./justfile) provides all common workflows:
 | `just doc-open` | Build the docs and open them in the browser |
 | `just doc-links` | Check the links to sections in the built docs, which rustdoc doesn't |
 | `just mermaid-check` | Parse the diagrams in the doc comments (needs Node.js and `npm ci --prefix tools/mermaid-check`) |
+| `just npm-audit` | Look for security advisories against what the npm lockfiles name (needs `npm` and the network) |
 | `just site` | Assemble the website, with the docs under `doc/`, into `target/site` |
 | `just site-open` | Assemble the website, serve it locally and open it in the browser |
 | `just bloat-check` | Analyze binary size by crate/function |
