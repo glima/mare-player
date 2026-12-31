@@ -359,6 +359,7 @@ A [justfile](./justfile) provides all common workflows:
 | `just uninstall` | Remove installed files |
 | `just flatpak` | Build the applet as a Flatpak from this tree and install it for your user ([packaging/flatpak](packaging/flatpak/README.md)) |
 | `just flatpak-release <tag>` | Write a release's manifest and crate list for [cosmic-flatpak](https://github.com/pop-os/cosmic-flatpak) |
+| `just flatpak-branch <tag>` | Push them to the fork of cosmic-flatpak, as the branch the release's pull request is opened from |
 | `just clean` | `cargo clean` |
 | `just clean-dist` | Clean build artifacts and vendored deps |
 | `just vendor` | Vendor dependencies for offline builds |

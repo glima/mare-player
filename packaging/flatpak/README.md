@@ -88,14 +88,22 @@ history starts over.
 
 ## A release for cosmic-flatpak
 
+`just release` ends with it:
+
 ```sh
-just flatpak-release <tag>
+just flatpak-branch <tag>
 ```
 
-writes `target/flatpak/app/io.github.glima.CosmicExtAppletMare/`: the
-manifest as it is at that tag, with the tag and its commit for the source it
-builds, and that tag's `cargo-sources.json`. That directory goes under
-`app/` in a checkout of cosmic-flatpak, where `just build
-io.github.glima.CosmicExtAppletMare` builds it as their CI does. The pull
-request and its text are the submitter's own to write: their template says
-what may be in one.
+pushes the branch `mare-<tag>` to the fork of cosmic-flatpak the justfile
+names (`flatpak-fork`), with this machine's Git and its credentials for
+that fork. The branch is cosmic-flatpak as it is, and one commit on it:
+`app/io.github.glima.CosmicExtAppletMare/`, as `just flatpak-release <tag>`
+writes it under `target/flatpak/app/`. That is the manifest as it is at
+that tag, with the tag and its commit for the source it builds, and that
+tag's `cargo-sources.json`. In a checkout of cosmic-flatpak, `just build
+io.github.glima.CosmicExtAppletMare` builds it as their CI does.
+
+The recipe ends by printing the address the pull request is opened at. The
+pull request and its text are the submitter's own to write: their template
+says what may be in one. Run again for the same tag, the recipe makes the
+branch anew, from cosmic-flatpak as it is by then.

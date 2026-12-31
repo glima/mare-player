@@ -23,6 +23,12 @@ base-dir := absolute_path(clean(rootdir / prefix))
 cargo-target-dir := env('CARGO_TARGET_DIR', 'target')
 # What building the Flatpak makes and keeps: `just flatpak`.
 flatpak-dir := cargo-target-dir / 'flatpak'
+# Where the Flatpak of a release is built from, the repository COSMIC's
+# applets are installed from, and the fork of that one a release is pushed
+# to for its pull request: `just flatpak-branch`.
+flatpak-source := 'https://github.com/glima/mare-player.git'
+flatpak-upstream := 'https://github.com/pop-os/cosmic-flatpak'
+flatpak-fork := 'https://github.com/glima/cosmic-flatpak'
 appdata-dst := base-dir / 'share' / 'appdata' / appid + '.metainfo.xml'
 bin-dst := base-dir / 'bin' / name
 standalone-bin-dst := base-dir / 'bin' / standalone-name
@@ -472,18 +478,57 @@ flatpak-release tag:
     git show "$commit:packaging/flatpak/{{ appid }}.json" | python3 -c '
     import json, sys
     manifest = json.load(sys.stdin)
-    tag, commit = sys.argv[1:]
+    url, tag, commit = sys.argv[1:]
     # In the tree the source is the tree itself; of a release, its tag.
     manifest["modules"][0]["sources"][0] = {
         "type": "git",
-        "url": "https://github.com/glima/mare-player.git",
+        "url": url,
         "tag": tag,
         "commit": commit,
     }
     json.dump(manifest, sys.stdout, indent=2, ensure_ascii=False)
     print()
-    ' "{{ tag }}" "$commit" > "$out/{{ appid }}.json"
+    ' "{{ flatpak-source }}" "{{ tag }}" "$commit" > "$out/{{ appid }}.json"
     echo "Written to $out"
+
+# Push the release `tag` to the fork of cosmic-flatpak (`flatpak-fork`) as
+# the branch `mare-<tag>`: cosmic-flatpak as it is, and one commit on it
+# with what `just flatpak-release` writes, under `app/`. The pull request
+# is opened from that branch, at the address printed; its text and its
+# checklist are the submitter's. Run again, the branch is made anew, from
+# cosmic-flatpak as it is by then.
+#
+# The push is this machine's Git and its credentials for the fork.
+flatpak-branch tag: (flatpak-release tag)
+    #!/usr/bin/env bash
+    set -euo pipefail
+    clone="{{ flatpak-dir / 'cosmic-flatpak' }}"
+    branch="mare-{{ tag }}"
+    # The build of the pull request fetches the tag from where it is published.
+    git ls-remote --exit-code --tags "{{ flatpak-source }}" "refs/tags/{{ tag }}" >/dev/null \
+        || { echo "{{ tag }} is not at {{ flatpak-source }}" >&2; exit 1; }
+    [ -d "$clone/.git" ] || git clone --quiet "{{ flatpak-upstream }}" "$clone"
+    git -C "$clone" fetch --quiet origin
+    base=$(git -C "$clone" rev-parse --abbrev-ref origin/HEAD)
+    git -C "$clone" checkout --quiet --force -B "$branch" "$base"
+    if [ -d "$clone/app/{{ appid }}" ]; then
+        subject="Update {{ appid }} to {{ tag }}"
+    else
+        subject="Add {{ appid }} ({{ tag }})"
+    fi
+    rm -rf "$clone/app/{{ appid }}"
+    cp -r "{{ flatpak-dir / 'app' / appid }}" "$clone/app/"
+    git -C "$clone" add --all "app/{{ appid }}"
+    if git -C "$clone" diff --cached --quiet; then
+        echo "cosmic-flatpak has {{ tag }} as it is"
+        exit 0
+    fi
+    git -C "$clone" commit --quiet -m "$subject"
+    git -C "$clone" push --quiet --force "{{ flatpak-fork }}" "$branch"
+    fork="{{ trim_end_match(flatpak-fork, '.git') }}"
+    owner=$(basename "$(dirname "$fork")")
+    echo "Pushed $branch: $subject"
+    echo "Open the pull request: {{ flatpak-upstream }}/compare/${base#origin/}...$owner:$(basename "$fork"):$branch?expand=1"
 
 # Has the panel swap the applet it runs for the installed one, the panel itself left running (`install` ends with it)
 restart:
@@ -715,10 +760,11 @@ release version name="":
     just tag "{{ version }}" '{{ name }}'
     git push origin main
     git push origin "${tag}"
-    # What https://github.com/pop-os/cosmic-flatpak takes for the release,
-    # to open its pull request with (packaging/flatpak). The release is
-    # out by now, whatever comes of this.
-    just flatpak-release "${tag}" || {
-        echo "The release is pushed. Its files for cosmic-flatpak were not written: just flatpak-release ${tag}" >&2
+    # The branch the release's pull request to
+    # https://github.com/pop-os/cosmic-flatpak is opened from
+    # (packaging/flatpak). The release is out by now, whatever comes of
+    # this.
+    just flatpak-branch "${tag}" || {
+        echo "The release is pushed. Its branch for cosmic-flatpak was not: just flatpak-branch ${tag}" >&2
         exit 1
     }
