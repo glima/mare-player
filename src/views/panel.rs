@@ -89,7 +89,7 @@ impl AppModel {
             // frame and matches the panel button height.
             let icon_size = self.core.applet.suggested_size(false).0;
             let (pad_h, pad_v) = self.core.applet.suggested_padding(false);
-            let icon_btn = button::custom(cosmic::widget::icon::from_name("io.github.cosmic-applet-mare").size(icon_size))
+            let icon_btn = button::custom(cosmic::widget::icon::from_name("io.github.glima.CosmicExtAppletMare").size(icon_size))
                 .padding([pad_v, pad_h])
                 .class(cosmic::theme::Button::AppletIcon)
                 .on_press(Message::TogglePopup);

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.cosmic-applet-mare</id>
+  <id>io.github.glima.CosmicExtAppletMare</id>
   <name>Maré Player</name>
   <summary>Maré Player — a COSMIC desktop applet for TIDAL music streaming</summary>
   <metadata_license>CC0-1.0</metadata_license>
@@ -34,9 +34,9 @@
       <image type="source">https://raw.githubusercontent.com/glima/mare-player/HEAD/resources/screenshot_standalone.png</image>
     </screenshot>
   </screenshots>
-  <launchable type="desktop-id">io.github.cosmic-applet-mare.desktop</launchable>
+  <launchable type="desktop-id">io.github.glima.CosmicExtAppletMare.desktop</launchable>
   <provides>
-    <binary>cosmic-applet-mare</binary>
+    <binary>cosmic-ext-applet-mare</binary>
   </provides>
   <url type="homepage">https://github.com/glima/mare-player</url>
   <url type="bugtracker">https://github.com/glima/mare-player/issues</url>

@@ -10,7 +10,7 @@ permissions: read-all
 
 env:
   CARGO_TERM_COLOR: always
-  APP_ID: io.github.cosmic-applet-mare
+  APP_ID: io.github.glima.CosmicExtAppletMare
   # Retry transient crates.io/registry download failures instead of failing.
   CARGO_NET_RETRY: "10"
 
@@ -31,8 +31,8 @@ jobs:
           - target: aarch64-unknown-linux-gnu
             os: ubuntu-24.04-arm
           - variant: applet
-            binary: cosmic-applet-mare
-            pkg_name: cosmic-applet-mare
+            binary: cosmic-ext-applet-mare
+            pkg_name: cosmic-ext-applet-mare
             cargo_args: ""
             deb_variant: ""
             rpm_variant: ""
@@ -80,10 +80,10 @@ jobs:
       - name: Build release binary
         run: |
           cargo build --release ${{ matrix.cargo_args }}
-          # For standalone, the binary is still named cosmic-applet-mare;
+          # For standalone, the binary is still named cosmic-ext-applet-mare;
           # copy it to the expected name
           if [ "${{ matrix.variant }}" = "standalone" ]; then
-            cp target/release/cosmic-applet-mare target/release/${{ matrix.binary }}
+            cp target/release/cosmic-ext-applet-mare target/release/${{ matrix.binary }}
             # The standalone app's own desktop entry and metainfo, used by the
             # .deb/.rpm assets (Cargo.toml) and the tarball below.
             sh packaging/standalone-resources.sh resources target/standalone

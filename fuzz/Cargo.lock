@@ -1158,50 +1158,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cosmic-applet-mare"
-version = "0.4.2"
-dependencies = [
- "base64 0.23.1",
- "chrono",
- "dirs",
- "futures-util",
- "gstreamer",
- "gstreamer-app",
- "gstreamer-video",
- "i18n-embed",
- "i18n-embed-fl",
- "image",
- "keyring",
- "libcosmic",
- "open",
- "parking_lot 0.13.0",
- "rand 0.10.5",
- "reqwest",
- "rust-embed",
- "rustfft",
- "serde",
- "serde_json",
- "serde_urlencoded",
- "tidlers",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "turso",
- "unicode-normalization",
- "uuid",
- "zbus 6.6.0",
-]
-
-[[package]]
-name = "cosmic-applet-mare-fuzz"
-version = "0.4.2"
-dependencies = [
- "branches",
- "cosmic-applet-mare",
- "libfuzzer-sys",
-]
-
-[[package]]
 name = "cosmic-client-toolkit"
 version = "0.2.0"
 source = "git+https://github.com/pop-os/cosmic-protocols#7410f60f26c711ee4b69e42453cb913fbfeb1922"
@@ -1242,6 +1198,50 @@ source = "git+https://github.com/pop-os/libcosmic.git#b713738bb8d950d951d95b7b4b
 dependencies = [
  "quote",
  "syn 3.0.9",
+]
+
+[[package]]
+name = "cosmic-ext-applet-mare"
+version = "0.4.2"
+dependencies = [
+ "base64 0.23.1",
+ "chrono",
+ "dirs",
+ "futures-util",
+ "gstreamer",
+ "gstreamer-app",
+ "gstreamer-video",
+ "i18n-embed",
+ "i18n-embed-fl",
+ "image",
+ "keyring",
+ "libcosmic",
+ "open",
+ "parking_lot 0.13.0",
+ "rand 0.10.5",
+ "reqwest",
+ "rust-embed",
+ "rustfft",
+ "serde",
+ "serde_json",
+ "serde_urlencoded",
+ "tidlers",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "turso",
+ "unicode-normalization",
+ "uuid",
+ "zbus 6.6.0",
+]
+
+[[package]]
+name = "cosmic-ext-applet-mare-fuzz"
+version = "0.4.2"
+dependencies = [
+ "branches",
+ "cosmic-ext-applet-mare",
+ "libfuzzer-sys",
 ]
 
 [[package]]

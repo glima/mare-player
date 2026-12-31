@@ -1,11 +1,11 @@
 # Rendered by build-srpm.sh; both variants use the same locked source archive.
 %global applet @APPLET@
-%global appid io.github.cosmic-applet-mare
+%global appid io.github.glima.CosmicExtAppletMare
 # Release binaries are stripped by Cargo, as in the GitHub release packages.
 %global debug_package %{nil}
 
 %if %{applet}
-Name:           cosmic-applet-mare
+Name:           cosmic-ext-applet-mare
 %else
 Name:           mare-player
 %endif
@@ -54,7 +54,14 @@ Requires:       wl-clipboard
 %if %{applet}
 Requires:       cosmic-panel
 Conflicts:      mare-player
+# Takes the place of the package cosmic-applet-mare, which versions up to
+# 0.4.2 are: an upgrade replaces that package with this one.
+Obsoletes:      cosmic-applet-mare < 0.4.3
+Provides:       cosmic-applet-mare = %{version}-%{release}
 %else
+# Not beside the applet, by either name its package goes by:
+# cosmic-applet-mare is what versions up to 0.4.2 of it are.
+Conflicts:      cosmic-ext-applet-mare
 Conflicts:      cosmic-applet-mare
 %endif
 
@@ -69,8 +76,7 @@ This package installs the standalone window application.
 
 %prep
 %autosetup -n mare-player-%{version}
-# Older tags omitted the main category required by the Audio subcategory.
-desktop-file-edit --add-category=AudioVideo resources/app.desktop
+# The sources are built as they are, but for the standalone's resources.
 %if !%{applet}
 # The standalone launcher and metadata are derived from the applet's by
 # packaging/standalone-resources.sh, the one rule every package format uses.
@@ -84,14 +90,14 @@ export CARGO_TARGET_DIR="$PWD/target"
 export CARGO_BUILD_JOBS=%{_smp_build_ncpus}
 export CARGO_INCREMENTAL=0
 %if %{applet}
-cargo build --release --frozen -p cosmic-applet-mare
+cargo build --release --frozen -p cosmic-ext-applet-mare
 cargo build --release --frozen -p mare-video-window
 %else
-cargo build --release --frozen -p cosmic-applet-mare --no-default-features --features wgpu
+cargo build --release --frozen -p cosmic-ext-applet-mare --no-default-features --features wgpu
 %endif
 
 %install
-install -Dpm0755 target/release/cosmic-applet-mare %{buildroot}%{_bindir}/%{name}
+install -Dpm0755 target/release/cosmic-ext-applet-mare %{buildroot}%{_bindir}/%{name}
 %if %{applet}
 install -Dpm0755 target/release/mare-video-window %{buildroot}%{_bindir}/mare-video-window
 %endif

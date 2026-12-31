@@ -90,8 +90,15 @@ via the `panel-applet` feature flag (enabled by default).
 Maré comes in two variants. Install only one: they ship the same files, so
 their packages can't be installed side by side.
 
-- **Panel applet** (`cosmic-applet-mare`): lives in the COSMIC panel.
+- **Panel applet** (`cosmic-ext-applet-mare`): lives in the COSMIC panel.
 - **Standalone app** (`mare-player`): an ordinary application window.
+
+**Upgrading the applet from 0.4.2 or earlier.** Those versions are the package
+`cosmic-applet-mare`, and `cosmic-ext-applet-mare` takes its place: installing
+the new package removes the old one, and so does `just install`. The panel
+knows an applet by its id, which is another one too, so add Maré Player to
+the panel again (COSMIC Settings → Desktop → Panel → Applets). Your settings,
+sign-in and play history are the same for both.
 
 | Your system | Install from | Updates |
 |---|---|---|
@@ -122,10 +129,10 @@ sudo dnf copr enable limachaves/mare-player
 sudo dnf install mare-player
 ```
 
-For the **COSMIC panel applet**, install `cosmic-applet-mare` instead:
+For the **COSMIC panel applet**, install `cosmic-ext-applet-mare` instead:
 
 ```sh
-sudo dnf install cosmic-applet-mare
+sudo dnf install cosmic-ext-applet-mare
 ```
 
 Updates arrive with normal system updates (`sudo dnf upgrade`). AAC and H.264
@@ -141,8 +148,8 @@ install it with apt, which also pulls in its dependencies, GStreamer codecs
 included:
 
 ```sh
-sudo apt install ./mare-player_*_amd64.deb          # standalone app
-sudo apt install ./cosmic-applet-mare_*_amd64.deb   # or the panel applet
+sudo apt install ./mare-player_*_amd64.deb              # standalone app
+sudo apt install ./cosmic-ext-applet-mare_*_amd64.deb   # or the panel applet
 ```
 
 With the [GitHub CLI](https://cli.github.com/), `gh release download --repo
@@ -157,8 +164,8 @@ from the [latest release](https://github.com/glima/mare-player/releases/latest)
 and install it with dnf:
 
 ```sh
-sudo dnf install ./mare-player-*.x86_64.rpm          # standalone app
-sudo dnf install ./cosmic-applet-mare-*.x86_64.rpm   # or the panel applet
+sudo dnf install ./mare-player-*.x86_64.rpm              # standalone app
+sudo dnf install ./cosmic-ext-applet-mare-*.x86_64.rpm   # or the panel applet
 ```
 
 They pull in GStreamer's base and good plugins; add the bad and libav sets
@@ -175,13 +182,13 @@ curl -LO https://github.com/glima/mare-player/releases/latest/download/mare-play
 tar -xzf mare-player-x86_64.tar.gz
 cd mare-player
 sudo install -Dm755 -t /usr/local/bin mare-player
-sudo install -Dm644 -t /usr/local/share/applications io.github.cosmic-applet-mare.desktop
-sudo install -Dm644 -t /usr/local/share/metainfo io.github.cosmic-applet-mare.metainfo.xml
-sudo install -Dm644 -t /usr/local/share/icons/hicolor/scalable/apps io.github.cosmic-applet-mare.svg
+sudo install -Dm644 -t /usr/local/share/applications io.github.glima.CosmicExtAppletMare.desktop
+sudo install -Dm644 -t /usr/local/share/metainfo io.github.glima.CosmicExtAppletMare.metainfo.xml
+sudo install -Dm644 -t /usr/local/share/icons/hicolor/scalable/apps io.github.glima.CosmicExtAppletMare.svg
 ```
 
-For the **panel applet**, download `cosmic-applet-mare-x86_64.tar.gz` instead
-and install both of its binaries, `cosmic-applet-mare` and
+For the **panel applet**, download `cosmic-ext-applet-mare-x86_64.tar.gz` instead
+and install both of its binaries, `cosmic-ext-applet-mare` and
 `mare-video-window`. On ARM, use `aarch64` in the file name. To uninstall,
 remove the installed files.
 
@@ -264,7 +271,7 @@ If the login screen asks you to paste a URL, another application owns the
 `tidal://` scheme. Take it back, as your user rather than root:
 
 ```sh
-xdg-mime default io.github.cosmic-applet-mare.desktop x-scheme-handler/tidal
+xdg-mime default io.github.glima.CosmicExtAppletMare.desktop x-scheme-handler/tidal
 ```
 
 ### Browsing & Playback
@@ -358,10 +365,11 @@ A [justfile](./justfile) provides all common workflows:
 ### Viewing logs
 
 The panel applet logs to **stderr**, which `cosmic-panel` forwards to the
-systemd journal tagged `io.github.cosmic-applet-mare:`. Follow them live with:
+systemd journal tagged `io.github.glima.CosmicExtAppletMare:`. Follow them
+live with:
 
 ```sh
-journalctl --user _COMM=cosmic-panel -f | grep --line-buffered cosmic-applet-mare
+journalctl --user _COMM=cosmic-panel -f | grep --line-buffered CosmicExtAppletMare
 ```
 
 Adjust verbosity at runtime from **Settings → Logging** (Error … Trace); the

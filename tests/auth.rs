@@ -15,7 +15,7 @@
     clippy::wildcard_imports
 )]
 
-use cosmic_applet_mare::tidal::auth::{AuthManager, AuthState, UserProfile};
+use cosmic_ext_applet_mare::tidal::auth::{AuthManager, AuthState, UserProfile};
 
 // ===========================================================================
 // UserProfile::display_name — all branches
@@ -739,8 +739,8 @@ mod edge_cases {
 // ===========================================================================
 
 mod login_request {
-    use cosmic_applet_mare::tidal::auth::LoginRequest;
-    use cosmic_applet_mare::tidal::login_uri::{CALLBACK_REDIRECT_URI, PASTE_REDIRECT_URI, redirect_uri};
+    use cosmic_ext_applet_mare::tidal::auth::LoginRequest;
+    use cosmic_ext_applet_mare::tidal::login_uri::{CALLBACK_REDIRECT_URI, PASTE_REDIRECT_URI, redirect_uri};
 
     #[test]
     fn delivers_itself_is_the_callback_case() {
@@ -773,7 +773,7 @@ mod authorize_url {
     /// builds this URL itself precisely so the mode isn't tidlers' to choose.
     #[test]
     fn asks_for_the_login_page_that_offers_more_than_email() {
-        let url = cosmic_applet_mare::tidal::client::authorize_url_for_test();
+        let url = cosmic_ext_applet_mare::tidal::client::authorize_url_for_test();
         assert!(url.starts_with("https://login.tidal.com/authorize?"), "unexpected endpoint: {url}");
         assert!(url.contains("appMode=web"), "should not ask for the email-only page: {url}");
         assert!(url.contains("code_challenge_method=S256"));

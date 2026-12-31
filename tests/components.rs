@@ -17,8 +17,8 @@
 
 use std::sync::Arc;
 
-use cosmic_applet_mare::tidal::models::Track;
-use cosmic_applet_mare::views::components::{
+use cosmic_ext_applet_mare::tidal::models::Track;
+use cosmic_ext_applet_mare::views::components::{
     MAX_POPUP_HEIGHT, NOW_PLAYING_ART_SIZE, PANEL_ART_SIZE, THUMBNAIL_SIZE, TrackRowOptions,
 };
 
@@ -149,7 +149,7 @@ mod track_row_options_fields {
 
     #[test]
     fn can_set_source() {
-        use cosmic_applet_mare::tidal::models::{PlaybackSource, PlaybackSourceKind};
+        use cosmic_ext_applet_mare::tidal::models::{PlaybackSource, PlaybackSourceKind};
         let tracks: Vec<Track> = vec![];
         let opts = TrackRowOptions {
             source: Some(PlaybackSource::playlist("uuid-123", "My Playlist")),
@@ -367,7 +367,7 @@ mod duration_column_width {
 // ===========================================================================
 
 mod radio_svg {
-    use cosmic_applet_mare::views::components::RADIO_SVG;
+    use cosmic_ext_applet_mare::views::components::RADIO_SVG;
 
     #[test]
     fn radio_svg_is_nonempty() {
@@ -411,7 +411,7 @@ mod radio_svg {
 // ===========================================================================
 
 mod lyrics_svg {
-    use cosmic_applet_mare::views::components::LYRICS_SVG;
+    use cosmic_ext_applet_mare::views::components::LYRICS_SVG;
 
     #[test]
     fn lyrics_svg_is_nonempty() {
@@ -464,7 +464,7 @@ mod lyrics_svg {
 // ===========================================================================
 
 mod favorite_icon {
-    use cosmic_applet_mare::views::components::favorite_icon_handle;
+    use cosmic_ext_applet_mare::views::components::favorite_icon_handle;
 
     #[test]
     fn favorite_true_returns_handle() {

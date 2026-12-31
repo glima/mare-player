@@ -5,9 +5,36 @@
 //! Settings are stored via COSMIC's config system and survive restarts.
 //! The [`Config`] struct is the single source of truth for user preferences
 //! such as audio quality, cache limits, and notification toggles.
+//!
+//! # The names the data is kept under
+//!
+//! The applet is `cosmic-ext-applet-mare`, with the id
+//! `io.github.glima.CosmicExtAppletMare`: the `cosmic-` names are for
+//! COSMIC's own software, and what others make for it is asked to be
+//! `cosmic-ext-`. Its data is kept under other names: the settings under
+//! [`SETTINGS_ID`], the sign-in and the plays under [`DATA_NAME`]. These are
+//! the names the versions up to 0.4.2 go by, and keep their data under. So a
+//! player of either kind finds what one of the other kind left, and no
+//! upgrade has anything to move: what is not moved cannot be lost in the
+//! moving, and the plays cannot be had again.
 
 use cosmic::cosmic_config::{self, CosmicConfigEntry, cosmic_config_derive::CosmicConfigEntry};
 use serde::{Deserialize, Serialize};
+
+/// The name COSMIC's config system keeps the settings under. For the
+/// applet it is not its [`APP_ID`](cosmic::Application::APP_ID): see the
+/// [module](self). The standalone window has settings of its own.
+#[cfg(feature = "panel-applet")]
+pub const SETTINGS_ID: &str = "io.github.cosmic-applet-mare";
+/// The name COSMIC's config system keeps the settings under: the window's
+/// own, apart from the applet's.
+#[cfg(not(feature = "panel-applet"))]
+pub const SETTINGS_ID: &str = "io.github.mare-player";
+
+/// The name the sign-in and the plays are kept under, in both builds: the
+/// keyring's service, and the cache database's directory. It is not the
+/// applet's name: see the [module](self).
+pub const DATA_NAME: &str = "cosmic-applet-mare";
 
 /// Audio quality settings for TIDAL playback
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

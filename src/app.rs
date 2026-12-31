@@ -40,7 +40,7 @@ impl cosmic::Application for AppModel {
 
     /// Unique identifier in RDNN (reverse domain name notation) format.
     #[cfg(feature = "panel-applet")]
-    const APP_ID: &'static str = "io.github.cosmic-applet-mare";
+    const APP_ID: &'static str = "io.github.glima.CosmicExtAppletMare";
     #[cfg(not(feature = "panel-applet"))]
     const APP_ID: &'static str = "io.github.mare-player";
 
@@ -63,7 +63,7 @@ impl cosmic::Application for AppModel {
         #[cfg(not(feature = "panel-applet"))]
         core.set_header_title("Maré Player".to_string());
 
-        let config = cosmic_config::Config::new(Self::APP_ID, Config::VERSION)
+        let config = cosmic_config::Config::new(crate::config::SETTINGS_ID, Config::VERSION)
             .map(|context| match Config::get_entry(&context) {
                 Ok(config) => config,
                 Err((_errors, config)) => config,
@@ -291,7 +291,7 @@ impl cosmic::Application for AppModel {
             async {
                 let path = dirs::cache_dir()
                     .unwrap_or_else(|| std::path::PathBuf::from("."))
-                    .join("cosmic-applet-mare")
+                    .join(crate::config::DATA_NAME)
                     .join("cache.db");
                 if let Some(parent) = path.parent() {
                     let _ = tokio::fs::create_dir_all(parent).await;
@@ -392,7 +392,7 @@ impl cosmic::Application for AppModel {
                 })
             }),
             // Watch for application configuration changes.
-            self.core().watch_config::<Config>(Self::APP_ID).map(|update| Message::UpdateConfig(update.config)),
+            self.core().watch_config::<Config>(crate::config::SETTINGS_ID).map(|update| Message::UpdateConfig(update.config)),
         ];
 
         // Only tick when something needs it: active playback, visualizer

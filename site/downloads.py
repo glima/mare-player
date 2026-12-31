@@ -21,8 +21,10 @@ import sys
 REPO = "https://github.com/glima/mare-player"
 MARKER = "<!-- downloads -->"
 
-# Panel applet first, as in the rest of the page.
-VARIANTS = [("cosmic-applet-mare", "Panel applet"), ("mare-player", "Standalone app")]
+# Panel applet first, as in the rest of the page. Each column with the names
+# its package goes by: the applet's is cosmic-applet-mare in releases up to
+# v0.4.2.
+VARIANTS = [(("cosmic-ext-applet-mare", "cosmic-applet-mare"), "Panel applet"), (("mare-player",), "Standalone app")]
 ARCHES = ["x86_64", "aarch64"]
 DEB_ARCH = {"amd64": "x86_64", "arm64": "aarch64"}
 
@@ -60,10 +62,10 @@ def table(release: dict) -> str:
     rows = []
     for label, kind, _ in FORMATS:
         cells = []
-        for pkg, _ in VARIANTS:
+        for names, _ in VARIANTS:
             links = []
             for arch in ARCHES:
-                asset = found.get((kind, pkg, arch))
+                asset = next((found[key] for pkg in names if (key := (kind, pkg, arch)) in found), None)
                 if asset:
                     name = html.escape(asset["name"])
                     href = html.escape(asset["url"])

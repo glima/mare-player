@@ -1,5 +1,5 @@
 [package]
-name = "cosmic-applet-mare-fuzz"
+name = "cosmic-ext-applet-mare-fuzz"
 version = "0.4.2"
 publish = false
 edition = "2024"
@@ -19,7 +19,7 @@ ignored = ["branches"]
 [dependencies]
 libfuzzer-sys = "0.4"
 
-[dependencies.cosmic-applet-mare]
+[dependencies.cosmic-ext-applet-mare]
 path = ".."
 default-features = false
 

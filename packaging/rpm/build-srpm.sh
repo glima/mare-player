@@ -32,6 +32,19 @@ version=$(git -C "$repo" show "$commit:Cargo.toml" | python3 -c '
 import sys, tomllib
 print(tomllib.loads(sys.stdin.read())["package"]["version"])
 ')
+# The template names the Cargo package it builds, and the applet's package,
+# binary and application id with it. A ref whose Cargo package has another
+# name (v0.4.2 and the tags before it) has other names throughout, and is
+# packaged by the template of its own checkout.
+crate=$(git -C "$repo" show "$commit:Cargo.toml" | python3 -c '
+import sys, tomllib
+print(tomllib.loads(sys.stdin.read())["package"]["name"])
+')
+if [[ "$crate" != cosmic-ext-applet-mare ]]; then
+    echo "The Cargo package at $ref is $crate, not cosmic-ext-applet-mare: this template cannot package it." >&2
+    echo "Use the packaging of a checkout of that ref." >&2
+    exit 1
+fi
 # Keep RPM ordering unambiguous. Prereleases need an explicit SemVer-to-RPM
 # policy; do not accidentally publish one as a stable update.
 if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -102,7 +115,7 @@ for variant in standalone applet; do
     name=mare-player
     if [[ "$variant" == applet ]]; then
         applet=1
-        name=cosmic-applet-mare
+        name=cosmic-ext-applet-mare
     fi
     spec="$build/SPECS/$name.spec"
     sed -e "s/@VERSION@/$version/g" -e "s/@RELEASE@/$release/g" \

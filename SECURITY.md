@@ -61,9 +61,9 @@ what it assumes.
   Secret Service keyring (service `cosmic-applet-mare`), never in the config
   directory, the cache, or the logs.
 - **The sign-in callback.** When Maré handles `tidal://` links, the browser
-  starts a second `cosmic-applet-mare` process with the callback URI. That
+  starts a second `cosmic-ext-applet-mare` process with the callback URI. That
   process forwards the URI to the running instance over the session D-Bus
-  (`io.github.cosmic_applet_mare.Login`) and exits. Only the URI's `code`
+  (`io.github.glima.CosmicExtAppletMare.Login`) and exits. Only the URI's `code`
   parameter is used, and it is useless without the PKCE verifier that exists
   only in the running process's memory.
 - **The OAuth client.** Maré signs in as one of TIDAL's first-party clients

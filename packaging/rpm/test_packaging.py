@@ -112,14 +112,32 @@ class CommandLineTests(unittest.TestCase):
     def test_rejects_extra_arguments(self):
         self.assertEqual(self.run_helper("HEAD", "1", "unexpected").returncode, 2)
 
+    def test_refuses_a_ref_whose_cargo_package_has_another_name(self):
+        # The helper packages the checkout it is in: a copy of it, in a
+        # repository whose only commit has the Cargo package of v0.4.2.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "packaging/rpm").mkdir(parents=True)
+            shutil.copyfile(PACKAGING / "build-srpm.sh", root / "packaging/rpm/build-srpm.sh")
+            (root / "Cargo.toml").write_text('[package]\nname = "cosmic-applet-mare"\nversion = "0.4.2"\n')
+            git = ["git", "-C", str(root), "-c", "user.name=test", "-c", "user.email=test@example.invalid"]
+            subprocess.run([*git, "init", "--quiet"], check=True)
+            subprocess.run([*git, "add", "Cargo.toml"], check=True)
+            subprocess.run([*git, "commit", "--quiet", "--no-gpg-sign", "-m", "another name"], check=True)
+            result = subprocess.run(["bash", str(root / "packaging/rpm/build-srpm.sh"), "HEAD"],
+                                    capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("is cosmic-applet-mare, not cosmic-ext-applet-mare", result.stderr)
+            self.assertFalse((root / "target").exists(), "nothing was prepared")
+
 
 @unittest.skipUnless(shutil.which("rpmspec") and shutil.which("desktop-file-validate"),
                      "RPM and desktop-file-utils are needed for spec tests")
 class SpecTests(unittest.TestCase):
-    def test_both_variants_and_old_tag_desktop_metadata(self):
+    def test_both_variants_and_their_desktop_metadata(self):
         template = (PACKAGING / "mare-player.spec.in").read_text()
-        for applet, name, conflict in ((0, "mare-player", "cosmic-applet-mare"),
-                                       (1, "cosmic-applet-mare", "mare-player")):
+        for applet, name, conflict in ((0, "mare-player", "cosmic-ext-applet-mare"),
+                                       (1, "cosmic-ext-applet-mare", "mare-player")):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 spec = root / "package.spec"
@@ -133,9 +151,15 @@ class SpecTests(unittest.TestCase):
                     ["rpmspec", "--define", f"_sourcedir {PACKAGING.parent}", "--parse", str(spec)], text=True)
                 self.assertIn(f"Name:           {name}", parsed)
                 self.assertIn(f"Conflicts:      {conflict}", parsed)
+                # The window is not installed beside the applet by either of
+                # the names its package goes by.
+                self.assertEqual("Conflicts:      cosmic-applet-mare" in parsed.splitlines(), not applet)
                 self.assertEqual("--no-default-features --features wgpu" in parsed, not applet)
                 self.assertEqual("cargo build --release --frozen -p mare-video-window" in parsed, bool(applet))
                 self.assertIn("Requires:       wl-clipboard", parsed)
+                # Only the applet takes a package's place.
+                self.assertEqual("Obsoletes:      cosmic-applet-mare < 0.4.3" in parsed, bool(applet))
+                self.assertEqual("Provides:       cosmic-applet-mare = 0.3.4-1" in parsed, bool(applet))
                 self.assertIn("%license LICENSE bundled-licenses", parsed)
 
                 resources = root / "resources"
@@ -143,9 +167,8 @@ class SpecTests(unittest.TestCase):
                 for file in ("app.desktop", "app.metainfo.xml"):
                     shutil.copyfile(PACKAGING.parents[1] / "resources" / file, resources / file)
                 desktop = resources / "app.desktop"
-                # Exercise compatibility with release tags before the category fix.
-                desktop.write_text(desktop.read_text().replace("AudioVideo;", ""))
-                prep = parsed[parsed.index("# Older tags omitted"):parsed.index("%build")]
+                # What %prep does after unpacking the sources.
+                prep = parsed[parsed.index("# The sources are built as they are"):parsed.index("%build")]
                 subprocess.run(["bash", "-eu", "-c", prep], cwd=root, check=True)
                 result = subprocess.run(["desktop-file-validate", str(desktop)],
                                         capture_output=True, text=True, check=True)

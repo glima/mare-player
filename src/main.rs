@@ -21,7 +21,7 @@ use signal_hook::{consts::SIGUSR1, iterator::Signals};
 #[cfg(all(feature = "profiling", target_os = "linux"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use cosmic_applet_mare::i18n;
+use cosmic_ext_applet_mare::i18n;
 
 use tracing_subscriber::fmt::time::ChronoLocal;
 use tracing_subscriber::{EnvFilter, fmt, prelude::*};
@@ -91,7 +91,7 @@ fn forward_login_callback(uri: &str) -> i32 {
         .enable_all()
         .build()
         .map_err(|e| format!("failed to start a runtime: {e}"))
-        .and_then(|rt| rt.block_on(cosmic_applet_mare::tidal::login_uri::forward_to_running_instance(uri)));
+        .and_then(|rt| rt.block_on(cosmic_ext_applet_mare::tidal::login_uri::forward_to_running_instance(uri)));
 
     match result {
         Ok(()) => 0,
@@ -107,7 +107,7 @@ fn main() -> cosmic::iced::Result {
     // Handle it before touching the UI: this process exists only to pass the
     // URI along.
     if let Some(uri) = std::env::args().nth(1)
-        && uri.starts_with(&format!("{}://", cosmic_applet_mare::tidal::login_uri::CALLBACK_SCHEME))
+        && uri.starts_with(&format!("{}://", cosmic_ext_applet_mare::tidal::login_uri::CALLBACK_SCHEME))
     {
         std::process::exit(forward_login_callback(&uri));
     }
@@ -166,7 +166,7 @@ fn main() -> cosmic::iced::Result {
     // Install the runtime console-level reload hook now that the subscriber is
     // live. It rebuilds the same base-level + noise-directive filter used at
     // startup, so a level change from Settings matches how `main` builds it.
-    cosmic_applet_mare::logging::install_reload_hook(Box::new(move |level| {
+    cosmic_ext_applet_mare::logging::install_reload_hook(Box::new(move |level| {
         let mut filter = EnvFilter::new(level.as_filter_str());
         for directive in directives {
             if let Ok(parsed) = directive.parse() {
@@ -189,12 +189,12 @@ fn main() -> cosmic::iced::Result {
 
     // Start the event loop — either as a panel applet or a standalone window.
     #[cfg(feature = "panel-applet")]
-    let result = cosmic::applet::run::<cosmic_applet_mare::app::AppModel>(());
+    let result = cosmic::applet::run::<cosmic_ext_applet_mare::app::AppModel>(());
     // Standalone window mode — enforce a minimum size so the now-playing
     // bar (≈140 px) is always fully visible when music is active.
     //   min 360 × 480  →  header + ≈3 track rows + full now-playing bar
     #[cfg(not(feature = "panel-applet"))]
-    let result = cosmic::app::run::<cosmic_applet_mare::app::AppModel>(
+    let result = cosmic::app::run::<cosmic_ext_applet_mare::app::AppModel>(
         cosmic::app::Settings::default()
             .size(cosmic::iced::Size::new(420.0, 680.0))
             .size_limits(Limits::NONE.min_width(360.0).min_height(480.0))

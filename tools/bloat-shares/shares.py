@@ -40,7 +40,7 @@ import sys
 PARTS = [
     ("Drawing on the GPU", r"naga|wgpu|iced_wgpu|ash$|gpu_|glow$|khronos|spirv|codespan|hexf|guillotiere|glyphon|etagere"),
     ("The cache database", r"turso|icu_collator|num_bigint|bigdecimal"),
-    ("Maré itself", r"cosmic_applet_mare"),
+    ("Maré itself", r"cosmic_ext_applet_mare"),
     ("Rust's standard library", r"(std|core|alloc)$"),
     (
         "The web",

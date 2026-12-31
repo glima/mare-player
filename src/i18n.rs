@@ -2,7 +2,7 @@
 
 //! Translations: the Fluent files under `i18n/`, embedded in the binary.
 //!
-//! Every language's `cosmic_applet_mare.ftl` is compiled in
+//! Every language's `cosmic_ext_applet_mare.ftl` is compiled in
 //! ([`Localizations`]). [`init`] is called once from `main` with the
 //! languages the desktop asks for, and from then on the [`fl!`](crate::fl)
 //! macro resolves a message id in the language selected, falling back to

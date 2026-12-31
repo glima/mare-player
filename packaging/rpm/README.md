@@ -45,7 +45,7 @@ lockfile, or your Cargo cache. Remove that workaround when upstream fixes it.
 Output goes into `target/srpm/<full-commit>-<rpm-release>/`:
 
 - `mare-player-<version>-<release>.<dist>.src.rpm`
-- `cosmic-applet-mare-<version>-<release>.<dist>.src.rpm`
+- `cosmic-ext-applet-mare-<version>-<release>.<dist>.src.rpm`
 
 Both contain the complete vendored source; neither contains a prebuilt binary.
 COPR reevaluates `%{?dist}` for each target Fedora release. The applet build
@@ -76,7 +76,7 @@ in [Mock's documentation](https://rpm-software-management.github.io/mock/)):
 # Replace this with the exact output directory printed by build-srpm.
 SRPM_DIR=target/srpm/REPLACE_WITH_COMMIT-1
 mock -r fedora-44-x86_64 --rebuild "$SRPM_DIR"/mare-player-*.src.rpm
-mock -r fedora-44-x86_64 --rebuild "$SRPM_DIR"/cosmic-applet-mare-*.src.rpm
+mock -r fedora-44-x86_64 --rebuild "$SRPM_DIR"/cosmic-ext-applet-mare-*.src.rpm
 ```
 
 A successful SRPM creation alone does not establish binary-build or runtime
@@ -109,11 +109,11 @@ sudo dnf copr enable "$COPR_OWNER/mare-player"
 sudo dnf install mare-player
 ```
 
-For the applet, install `cosmic-applet-mare` **instead** (it requires COSMIC's
+For the applet, install `cosmic-ext-applet-mare` **instead** (it requires COSMIC's
 panel). To switch an existing installation:
 
 ```sh
-sudo dnf swap mare-player cosmic-applet-mare
+sudo dnf swap mare-player cosmic-ext-applet-mare
 # Reverse the names to switch back to the standalone app.
 ```
 
@@ -148,7 +148,7 @@ These fast offline checks cover the private-cache workaround, argument
 validation, release/tag gates, and upload credential handling. The upload tests
 use a fake client and never contact COPR. When `rpmspec` and
 `desktop-file-utils` are installed, they also check both rendered specs, feature
-flags, conflicts, and desktop/URI metadata (including older tags). They
+flags, conflicts, and desktop/URI metadata. They
 complement, not replace, the real SRPM/Mock/install tests above.
 
 ## Automatic GitHub release publishing

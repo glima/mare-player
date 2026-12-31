@@ -16,7 +16,7 @@
     clippy::wildcard_imports
 )]
 
-use cosmic_applet_mare::audio::spectrum::{SharedSpectrumAnalyzer, SpectrumAnalyzer, SpectrumData};
+use cosmic_ext_applet_mare::audio::spectrum::{SharedSpectrumAnalyzer, SpectrumAnalyzer, SpectrumData};
 
 // ===========================================================================
 // SpectrumData defaults

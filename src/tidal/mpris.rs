@@ -421,7 +421,7 @@ impl MprisRoot {
     fn desktop_entry(&self) -> &str {
         #[cfg(feature = "panel-applet")]
         {
-            "io.github.cosmic-applet-mare"
+            "io.github.glima.CosmicExtAppletMare"
         }
         #[cfg(not(feature = "panel-applet"))]
         {

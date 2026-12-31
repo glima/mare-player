@@ -203,7 +203,7 @@
 //!
 //! just install              # into /usr (needs sudo); the panel then runs it in place of the old one
 //! just restart              # only that swap, as yourself
-//! journalctl --user _COMM=cosmic-panel -f | grep --line-buffered cosmic-applet-mare
+//! journalctl --user _COMM=cosmic-panel -f | grep --line-buffered CosmicExtAppletMare
 //! ```
 //!
 //! A change to the UI wants trying in both builds: the tests will not say

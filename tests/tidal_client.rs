@@ -16,9 +16,9 @@
     clippy::wildcard_imports
 )]
 
-use cosmic_applet_mare::tidal::auth::AuthState;
-use cosmic_applet_mare::tidal::client::{PlaybackUrl, TidalAppClient, TidalError};
-use cosmic_applet_mare::tidal::models::tidal_cover_url;
+use cosmic_ext_applet_mare::tidal::auth::AuthState;
+use cosmic_ext_applet_mare::tidal::client::{PlaybackUrl, TidalAppClient, TidalError};
+use cosmic_ext_applet_mare::tidal::models::tidal_cover_url;
 
 // ===========================================================================
 // PlaybackUrl — as_url

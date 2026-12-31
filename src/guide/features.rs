@@ -508,7 +508,7 @@
 //! Names TIDAL gives things (its quality tiers) and units are left as they
 //! are.
 //!
-//! *Code:* [`crate::i18n`], `i18n/<language>/cosmic_applet_mare.ftl`;
+//! *Code:* [`crate::i18n`], `i18n/<language>/cosmic_ext_applet_mare.ftl`;
 //! `just i18n-check` holds every language to the English keys.
 //!
 //! # For whoever debugs it

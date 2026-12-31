@@ -1,7 +1,12 @@
-name := 'cosmic-applet-mare'
+name := 'cosmic-ext-applet-mare'
 standalone-name := 'mare-player'
 video-window-name := 'mare-video-window'
-appid := 'io.github.cosmic-applet-mare'
+appid := 'io.github.glima.CosmicExtAppletMare'
+# The applet's name and id in versions up to 0.4.2, whose place this one
+# takes (the `cosmic-` names are for COSMIC's own software). An install of one
+# of those has files by these names, which installing and uninstalling remove.
+replaced-name := 'cosmic-applet-mare'
+replaced-appid := 'io.github.cosmic-applet-mare'
 features := env('FEATURES', '--all-features')
 rootdir := ''
 prefix := '/usr'
@@ -266,7 +271,7 @@ doc-open: (doc '--open')
 
 # Check the links to sections (`page#section`) in the built documentation, which rustdoc does not
 doc-links:
-    python3 tools/doc-links/check.py "{{ cargo-target-dir / 'doc' }}" cosmic_applet_mare mare_video_window
+    python3 tools/doc-links/check.py "{{ cargo-target-dir / 'doc' }}" cosmic_ext_applet_mare mare_video_window
 
 # Parse the Mermaid diagrams in the doc comments, which rustdoc builds without reading
 mermaid-check:
@@ -302,9 +307,12 @@ site out=(cargo-target-dir / 'site'): doc
     # no page of its own at the top, so doc/ goes to the player's.
     cp -r "{{ cargo-target-dir / 'doc' }}" "{{ out }}/doc"
     printf '%s\n' '<!doctype html><meta charset="utf-8"><title>Maré Player documentation</title>' \
-        '<meta http-equiv="refresh" content="0; url=cosmic_applet_mare/index.html">' \
-        '<link rel="canonical" href="cosmic_applet_mare/index.html">' \
-        '<a href="cosmic_applet_mare/index.html">The documentation</a>' > "{{ out }}/doc/index.html"
+        '<meta http-equiv="refresh" content="0; url=cosmic_ext_applet_mare/index.html">' \
+        '<link rel="canonical" href="cosmic_ext_applet_mare/index.html">' \
+        '<a href="cosmic_ext_applet_mare/index.html">The documentation</a>' > "{{ out }}/doc/index.html"
+    # The addresses the documentation has under the crate's name in versions
+    # up to 0.4.2, each leading to the page it is now.
+    python3 site/redirects.py "{{ out }}/doc" {{ replace(replaced-name, '-', '_') }} {{ replace(name, '-', '_') }}
     { gh release view --repo glima/mare-player --json tagName,url,assets 2>/dev/null || true; } \
         | python3 site/downloads.py "{{ out }}/index.html"
     echo "Site assembled in {{ out }}"
@@ -360,6 +368,19 @@ run-debug *args:
 run-standalone-debug *args: build-debug-standalone
     env RUST_BACKTRACE=full {{ cargo-target-dir / 'debug' / standalone-name }} {{ args }}
 
+# Internal: removes the files of an install of a version this one takes the
+# place of (see `replaced-name`). The standalone's entry and icons are among
+# them: they go by the applet's id. With those files left, the panel is
+# offered two applets.
+[private]
+_remove-replaced:
+    rm -f {{ base-dir / 'bin' / replaced-name }} \
+        {{ base-dir / 'share' / 'applications' / replaced-appid + '.desktop' }} \
+        {{ base-dir / 'share' / 'appdata' / replaced-appid + '.metainfo.xml' }} \
+        {{ base-dir / 'share' / 'icons' / 'hicolor' / 'scalable' / 'apps' / replaced-appid + '.svg' }} \
+        {{ base-dir / 'share' / 'icons' / 'hicolor' / 'symbolic' / 'apps' / replaced-appid + '-symbolic.svg' }} \
+        {{ base-dir / 'share' / 'icons' / 'hicolor' / 'scalable' / 'apps' / replaced-appid + '-symbolic.svg' }}
+
 # Internal: install binary from the given profile plus shared resources.
 #
 # Installed onto this machine (no `rootdir`, which is a package being put
@@ -368,7 +389,7 @@ run-standalone-debug *args: build-debug-standalone
 # the panel itself, and whatever else is on it, goes on as it was. What was
 # playing stops. Best-effort, like the `tidal://` association before it.
 [private]
-_install profile:
+_install profile: _remove-replaced
     install -Dm0755 {{ cargo-target-dir / profile / name }} {{ bin-dst }}
     install -Dm0755 {{ cargo-target-dir / profile / video-window-name }} {{ video-window-bin-dst }}
     install -Dm0644 resources/app.desktop {{ desktop-dst }}
@@ -384,19 +405,19 @@ _install profile:
     # it has to be set as the invoking user — as root it lands in /root and the
     # sign-in silently falls back to the paste box. Best-effort either way.
     -update-desktop-database {{ base-dir }}/share/applications 2>/dev/null
-    -{{ as-invoking-user }} xdg-mime default io.github.cosmic-applet-mare.desktop x-scheme-handler/tidal
-    -{{ if rootdir == '' { 'sh tools/restart-applet.sh ' + bin-dst + ' ' + appid } else { 'true' } }}
+    -{{ as-invoking-user }} xdg-mime default io.github.glima.CosmicExtAppletMare.desktop x-scheme-handler/tidal
+    -{{ if rootdir == '' { 'sh tools/restart-applet.sh ' + bin-dst + ' ' + appid + ' ' + replaced-appid } else { 'true' } }}
 
 # Has the panel swap the applet it runs for the installed one, the panel itself left running (`install` ends with it)
 restart:
-    sh tools/restart-applet.sh {{ bin-dst }} {{ appid }}
+    sh tools/restart-applet.sh {{ bin-dst }} {{ appid }} {{ replaced-appid }}
 
 # Internal: install standalone binary from the given profile plus shared resources.
 
 # The desktop entry and metainfo come from packaging/standalone-resources.sh,
 # the same rule the release packages and the COPR spec use.
 [private]
-_install-standalone profile:
+_install-standalone profile: _remove-replaced
     install -Dm0755 {{ cargo-target-dir / profile / standalone-name }} {{ standalone-bin-dst }}
     # A temporary directory, not target/: this usually runs under sudo.
     d=$(mktemp -d) && sh packaging/standalone-resources.sh resources "$d" \
@@ -408,7 +429,7 @@ _install-standalone profile:
 
     # Same `tidal://` handler registration as the applet install — see there.
     -update-desktop-database {{ base-dir }}/share/applications 2>/dev/null
-    -{{ as-invoking-user }} xdg-mime default io.github.cosmic-applet-mare.desktop x-scheme-handler/tidal
+    -{{ as-invoking-user }} xdg-mime default io.github.glima.CosmicExtAppletMare.desktop x-scheme-handler/tidal
 
 # Installs release build
 install: (_install 'release')
@@ -423,14 +444,14 @@ install-standalone: (_install-standalone 'release')
 install-standalone-debug: (_install-standalone 'debug')
 
 # Uninstalls installed files
-uninstall:
-    rm -f {{ bin-dst }} {{ video-window-bin-dst }} {{ standalone-bin-dst }} {{ desktop-dst }} {{ icon-dst }} {{ icon-symbolic-dst }} {{ icon-scalable-symbolic-dst }}
+uninstall: _remove-replaced
+    rm -f {{ bin-dst }} {{ video-window-bin-dst }} {{ standalone-bin-dst }} {{ desktop-dst }} {{ appdata-dst }} {{ icon-dst }} {{ icon-symbolic-dst }} {{ icon-scalable-symbolic-dst }}
 
 # Check that all locale .ftl files have the same keys as the English reference
 i18n-check:
     #!/usr/bin/env bash
     set -euo pipefail
-    ref="i18n/en/cosmic_applet_mare.ftl"
+    ref="i18n/en/cosmic_ext_applet_mare.ftl"
     en_keys=$(grep -oP '^[a-z][-a-z0-9]*' "$ref" | sort)
     en_count=$(echo "$en_keys" | wc -l)
     echo "Reference: en ($en_count keys)"
@@ -439,7 +460,7 @@ i18n-check:
     for dir in i18n/*/; do
         lang=$(basename "$dir")
         [ "$lang" = "en" ] && continue
-        ftl="$dir/cosmic_applet_mare.ftl"
+        ftl="$dir/cosmic_ext_applet_mare.ftl"
         lang_keys=$(grep -oP '^[a-z][-a-z0-9]*' "$ftl" | sort)
         missing=$(comm -23 <(echo "$en_keys") <(echo "$lang_keys"))
         extra=$(comm -13 <(echo "$en_keys") <(echo "$lang_keys"))

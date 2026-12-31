@@ -94,7 +94,7 @@ class CoprWorkflowTests(unittest.TestCase):
             root = Path(tmp)
             originals = root / "target/srpm/commit-1"
             originals.mkdir(parents=True)
-            for name in ("mare-player", "cosmic-applet-mare"):
+            for name in ("mare-player", "cosmic-ext-applet-mare"):
                 (originals / f"{name}-0.3.5-1.src.rpm").write_bytes(f"fixture for {name}".encode())
             result = run(snippet("Stage source RPMs", SRPM), root)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -244,7 +244,7 @@ class CoprWorkflowTests(unittest.TestCase):
                 (root / "runner-temp").mkdir()
                 srpms = root / "source-rpms"
                 srpms.mkdir(parents=True)
-                for name in ("mare-player", "cosmic-applet-mare"):
+                for name in ("mare-player", "cosmic-ext-applet-mare"):
                     (srpms / f"{name}-0.3.5-1.src.rpm").write_text("test fixture, not an RPM\n")
                 # This replaces copr-cli on PATH. It records only non-secret
                 # facts, and cannot contact COPR or read the real user config.
@@ -276,7 +276,7 @@ sys.exit(int(os.environ["MOCK_EXIT"]))
                 self.assertEqual(Path(call["config"]).parent, root / "runner-temp")
                 self.assertFalse(Path(call["config"]).exists())
                 self.assertEqual(call["args"][:6], ["build", "--nowait", "--enable-net", "off", "limachaves/mare-player",
-                                                  "source-rpms/cosmic-applet-mare-0.3.5-1.src.rpm"])
+                                                  "source-rpms/cosmic-ext-applet-mare-0.3.5-1.src.rpm"])
                 self.assertEqual(call["args"][6:], ["source-rpms/mare-player-0.3.5-1.src.rpm"])
                 self.assertNotIn("test-only-credential", result.stdout + result.stderr)
                 self.assertEqual((root / "summary.md").exists(), exit_code == 0)
@@ -289,7 +289,7 @@ class StandaloneMetadataTests(unittest.TestCase):
 
     v0.3.7's standalone .deb, .rpm and tarball installed resources/app.desktop
     unchanged: hidden from launchers (NoDisplay=true) and launching
-    cosmic-applet-mare, which those packages don't contain.
+    cosmic-ext-applet-mare, which those packages don't contain.
     """
 
     BUILD = WORKFLOW["jobs"]["build"]
@@ -319,14 +319,14 @@ class StandaloneMetadataTests(unittest.TestCase):
             release = root / "target/release"
             release.mkdir(parents=True)
             # Real ELF files, because the step strips them.
-            for binary in ("mare-player", "cosmic-applet-mare", "mare-video-window"):
+            for binary in ("mare-player", "cosmic-ext-applet-mare", "mare-video-window"):
                 shutil.copyfile(shutil.which("true"), release / binary)
             # The metadata half of the standalone build step.
             result = run("sh packaging/standalone-resources.sh resources target/standalone", root)
             self.assertEqual(result.returncode, 0, result.stderr)
 
             for variant, binary, applet in (("standalone", "mare-player", False),
-                                            ("applet", "cosmic-applet-mare", True)):
+                                            ("applet", "cosmic-ext-applet-mare", True)):
                 with self.subTest(variant=variant):
                     contents = self.tarball(root, variant, binary)
                     desktop = (contents / f"{app_id}.desktop").read_text()

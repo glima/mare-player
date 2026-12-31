@@ -17,7 +17,6 @@ use crate::tidal::mpris::{
     LoopStatus, MprisCommand, MprisMetadata, MprisPlaybackStatus, MprisState, MprisTrackEntry, track_object_path,
 };
 use crate::tidal::player::PlaybackState;
-use cosmic::Application;
 use cosmic::cosmic_config::CosmicConfigEntry;
 
 use cosmic::prelude::*;
@@ -266,7 +265,7 @@ impl AppModel {
     /// Write the whole config to COSMIC's config store, logging (not
     /// failing) if that doesn't work. `what` names the change, for the log.
     pub(crate) fn save_config(&self, what: &str) {
-        if let Ok(config_context) = cosmic::cosmic_config::Config::new(Self::APP_ID, Config::VERSION)
+        if let Ok(config_context) = cosmic::cosmic_config::Config::new(crate::config::SETTINGS_ID, Config::VERSION)
             && let Err(e) = self.config.write_entry(&config_context)
         {
             tracing::error!("Failed to save {what} config: {e}");

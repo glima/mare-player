@@ -23,23 +23,26 @@
 #
 # What an applet was started with does not say whose it is: the panel
 # starts one with the words of its desktop entry's `Exec` as they stand,
-# so this one runs as `cosmic-applet-mare %u`.
+# so this one runs as `cosmic-ext-applet-mare %u`.
 #
-#   restart-applet.sh PROGRAM APPID
+#   restart-applet.sh PROGRAM APPID [REPLACED_APPID]
 #
 # PROGRAM is where the applet is installed, and APPID what the panel knows
-# it by.
+# it by. REPLACED_APPID is the id of an applet this one takes the place of:
+# a panel that has that one has to be given this one by hand, since the
+# panel's settings are not this script's to change.
 
 set -eu
 
 say() { printf 'applet: %s\n' "$*"; }
 
-if [ $# -ne 2 ]; then
-    say "usage: $0 PROGRAM APPID" >&2
+if [ $# -lt 2 ] || [ $# -gt 3 ]; then
+    say "usage: $0 PROGRAM APPID [REPLACED_APPID]" >&2
     exit 2
 fi
 program=$1
 appid=$2
+replaced=${3:-}
 
 # Installing is done as root, and the applet is not root's: it is whoever
 # asked for it.
@@ -63,14 +66,18 @@ running() {
     done
 }
 
+# Whether the panel's settings name this id, whole: one id can begin as
+# another does.
 on_the_panel() {
-    grep -qs "$appid" "$home"/.config/cosmic/com.system76.CosmicPanel*/v1/plugins_* 2>/dev/null
+    grep -qsF "\"$1\"" "$home"/.config/cosmic/com.system76.CosmicPanel*/v1/plugins_* 2>/dev/null
 }
 
 old=$(running)
 if [ -z "$old" ]; then
-    if on_the_panel; then
+    if on_the_panel "$appid"; then
         say "it is on the panel, but the panel is not running it, so there was none to start again. The panel starts it when the panel next starts: log out and in."
+    elif [ -n "$replaced" ] && on_the_panel "$replaced"; then
+        say "the panel has $replaced, an applet this one takes the place of, and which is not installed. Add Maré Player again from COSMIC Settings > Desktop > Panel > Applets: it has the same settings, sign-in and history."
     else
         say "it is not on the panel. Add Maré Player there from COSMIC Settings > Desktop > Panel > Applets."
     fi

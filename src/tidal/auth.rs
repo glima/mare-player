@@ -17,7 +17,7 @@ use tracing::{debug, error, info, warn};
 
 /// The keyring service the session is stored under. The same in both builds,
 /// so the applet and the standalone window share one sign-in.
-const SERVICE_NAME: &str = "cosmic-applet-mare";
+const SERVICE_NAME: &str = crate::config::DATA_NAME;
 /// The keyring entry, within the service, that holds the session.
 const SESSION_KEY: &str = "tidal_session";
 

@@ -15,7 +15,7 @@
     clippy::wildcard_imports
 )]
 
-use cosmic_applet_mare::tidal::models::{Album, Artist, Mix, Playlist, SearchResults, Track};
+use cosmic_ext_applet_mare::tidal::models::{Album, Artist, Mix, Playlist, SearchResults, Track};
 
 // ===========================================================================
 // Track

@@ -19,7 +19,7 @@
     clippy::wildcard_imports
 )]
 
-use cosmic_applet_mare::helpers::{format_seconds, max_description_chars};
+use cosmic_ext_applet_mare::helpers::{format_seconds, max_description_chars};
 
 // ===========================================================================
 // Basic formatting

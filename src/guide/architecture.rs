@@ -57,8 +57,8 @@
 //! | | Panel applet | Standalone window |
 //! |---|---|---|
 //! | Built with | default features | `--no-default-features --features wgpu` |
-//! | Binary | `cosmic-applet-mare` | `mare-player` |
-//! | Application id | `io.github.cosmic-applet-mare` | `io.github.mare-player` |
+//! | Binary | `cosmic-ext-applet-mare` | `mare-player` |
+//! | Application id | `io.github.glima.CosmicExtAppletMare` | `io.github.mare-player` |
 //! | Shows as | a button in the panel ([`AppModel::view_panel`]) and a popup ([`AppModel::view_popup`]) | an ordinary window (`view_standalone`), with a header menu (`src/menu.rs`) |
 //! | Drawn by | iced's CPU renderer, tiny_skia | wgpu, falling back to tiny_skia |
 //! | Volume | the wheel over the panel button | a button with a slider beside the transport controls, and the wheel over it |
@@ -455,10 +455,14 @@
 //! | What | Where | Lost if deleted |
 //! |---|---|---|
 //! | The TIDAL session: tokens and who they are for | The system keyring, service `cosmic-applet-mare`, key `tidal_session` ([`AuthManager`](crate::tidal::auth::AuthManager)) | The sign-in. Nothing else |
-//! | The settings: quality, cache size, log level, volume, each list's order, the update check | COSMIC's config, under the application id, version 2 ([`Config`](crate::config::Config)) | The settings |
+//! | The settings: quality, cache size, log level, volume, each list's order, the update check | COSMIC's config, under [`SETTINGS_ID`](crate::config::SETTINGS_ID), version 2 ([`Config`](crate::config::Config)) | The settings |
 //! | Last-seen views, covers, and the plays | `~/.cache/cosmic-applet-mare/cache.db`, one embedded database ([`crate::cache`]) | The plays, and with them the history and the stats, which TIDAL cannot give back. The rest is fetched again |
 //! | Decoded covers | Memory: at most 1024 handles ([`AppModel::loaded_images`]), over the encoded bytes of a tenth of the disk budget ([`ImageCache`](crate::image_cache::ImageCache)) | Nothing |
 //! | Screenshots (Ctrl+Shift+S) | `~/Pictures/mare-player-<time>.png` | |
+//!
+//! The keyring's service, the database's directory and the applet's
+//! settings go by `cosmic-applet-mare`, which is not the applet's name:
+//! [`crate::config`] says why.
 //!
 //! What is in the database, and its budgets:
 //!
@@ -618,7 +622,7 @@
 //! | What for | Share | The crates that are most of it, and the share of each |
 //! |---|---|---|
 //! | The cache database | 23.2% | `turso_core` 20.9, `turso_parser` 1.5, `icu_collator` 0.3 (which only it uses) |
-//! | Maré itself | 11.7% | `cosmic_applet_mare` |
+//! | Maré itself | 11.7% | `cosmic_ext_applet_mare` |
 //! | Rust's standard library | 9.1% | `std` |
 //! | The web: TLS, HTTP, and what runs the tasks | 9.0% | `aws_lc_sys` 3.0, `rustls` 1.1, `reqwest` 1.1, `h2` 0.8, `tokio` 0.8, `futures_util` 0.3, `hyper_util` 0.3 |
 //! | D-Bus: MPRIS, the keyring, the desktop's portals | 8.3% | `zbus` 6.7, `dbus` 0.5, `zvariant` 0.4 |

@@ -1,5 +1,5 @@
 [package]
-name = "cosmic-applet-mare"
+name = "cosmic-ext-applet-mare"
 version = "0.4.2"
 edition = "2024"
 license = "GPL-3.0-only"
@@ -143,42 +143,56 @@ features = [
 # ── packaging ────────────────────────────────────────────────────────
 
 [package.metadata.deb]
-name = "cosmic-applet-mare"
+name = "cosmic-ext-applet-mare"
 copyright = "© Maré Player authors"
 license-file = "LICENSE"
 section = "sound"
+# Takes the place of the package cosmic-applet-mare, which versions up to
+# 0.4.2 are: installing this one removes that one.
+conflicts = "cosmic-applet-mare"
+replaces = "cosmic-applet-mare"
 depends = "libc6, libdbus-1-3, libxkbcommon0, libsecret-1-0, libgstreamer1.0-0, libgstreamer-plugins-base1.0-0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-libav"
 assets = [
-    ["target/release/cosmic-applet-mare", "usr/bin/", "755"],
+    ["target/release/cosmic-ext-applet-mare", "usr/bin/", "755"],
     ["target/release/mare-video-window", "usr/bin/", "755"],
-    ["resources/app.desktop", "usr/share/applications/io.github.cosmic-applet-mare.desktop", "644"],
-    ["resources/app.metainfo.xml", "usr/share/metainfo/io.github.cosmic-applet-mare.metainfo.xml", "644"],
-    ["resources/icon.svg", "usr/share/icons/hicolor/scalable/apps/io.github.cosmic-applet-mare.svg", "644"],
-    ["LICENSE", "usr/share/doc/cosmic-applet-mare/LICENSE", "644"],
+    ["resources/app.desktop", "usr/share/applications/io.github.glima.CosmicExtAppletMare.desktop", "644"],
+    ["resources/app.metainfo.xml", "usr/share/metainfo/io.github.glima.CosmicExtAppletMare.metainfo.xml", "644"],
+    ["resources/icon.svg", "usr/share/icons/hicolor/scalable/apps/io.github.glima.CosmicExtAppletMare.svg", "644"],
+    ["LICENSE", "usr/share/doc/cosmic-ext-applet-mare/LICENSE", "644"],
 ]
 
 [package.metadata.deb.variants.standalone]
 name = "mare-player"
+# The window takes no package's place, and is not installed beside the
+# applet: cosmic-applet-mare is the applet's package in versions up to 0.4.2,
+# and cosmic-ext-applet-mare has files in common with this one.
+conflicts = "cosmic-applet-mare"
+replaces = ""
 # The desktop entry and metainfo come from packaging/standalone-resources.sh,
 # which the release workflow runs into target/standalone first.
 assets = [
     ["target/release/mare-player", "usr/bin/", "755"],
-    ["target/standalone/app.desktop", "usr/share/applications/io.github.cosmic-applet-mare.desktop", "644"],
-    ["target/standalone/app.metainfo.xml", "usr/share/metainfo/io.github.cosmic-applet-mare.metainfo.xml", "644"],
-    ["resources/icon.svg", "usr/share/icons/hicolor/scalable/apps/io.github.cosmic-applet-mare.svg", "644"],
+    ["target/standalone/app.desktop", "usr/share/applications/io.github.glima.CosmicExtAppletMare.desktop", "644"],
+    ["target/standalone/app.metainfo.xml", "usr/share/metainfo/io.github.glima.CosmicExtAppletMare.metainfo.xml", "644"],
+    ["resources/icon.svg", "usr/share/icons/hicolor/scalable/apps/io.github.glima.CosmicExtAppletMare.svg", "644"],
     ["LICENSE", "usr/share/doc/mare-player/LICENSE", "644"],
 ]
 
 [package.metadata.generate-rpm]
-name = "cosmic-applet-mare"
+name = "cosmic-ext-applet-mare"
 assets = [
-    { source = "target/release/cosmic-applet-mare", dest = "/usr/bin/", mode = "755" },
+    { source = "target/release/cosmic-ext-applet-mare", dest = "/usr/bin/", mode = "755" },
     { source = "target/release/mare-video-window", dest = "/usr/bin/", mode = "755" },
-    { source = "resources/app.desktop", dest = "/usr/share/applications/io.github.cosmic-applet-mare.desktop", mode = "644" },
-    { source = "resources/app.metainfo.xml", dest = "/usr/share/metainfo/io.github.cosmic-applet-mare.metainfo.xml", mode = "644" },
-    { source = "resources/icon.svg", dest = "/usr/share/icons/hicolor/scalable/apps/io.github.cosmic-applet-mare.svg", mode = "644" },
-    { source = "LICENSE", dest = "/usr/share/doc/cosmic-applet-mare/LICENSE", doc = true, mode = "644" },
+    { source = "resources/app.desktop", dest = "/usr/share/applications/io.github.glima.CosmicExtAppletMare.desktop", mode = "644" },
+    { source = "resources/app.metainfo.xml", dest = "/usr/share/metainfo/io.github.glima.CosmicExtAppletMare.metainfo.xml", mode = "644" },
+    { source = "resources/icon.svg", dest = "/usr/share/icons/hicolor/scalable/apps/io.github.glima.CosmicExtAppletMare.svg", mode = "644" },
+    { source = "LICENSE", dest = "/usr/share/doc/cosmic-ext-applet-mare/LICENSE", doc = true, mode = "644" },
 ]
+
+# As for the .deb: takes the place of every version of cosmic-applet-mare,
+# the last of which is 0.4.2.
+[package.metadata.generate-rpm.obsoletes]
+cosmic-applet-mare = "< 0.4.3"
 
 [package.metadata.generate-rpm.requires]
 glibc = "*"
@@ -194,11 +208,15 @@ gstreamer1-plugins-good = "*"
 [package.metadata.generate-rpm.variants.standalone]
 # Desktop entry and metainfo: see the .deb standalone variant above.
 name = "mare-player"
+# As for the .deb: takes no package's place, and is not installed beside
+# cosmic-applet-mare.
+obsoletes = {}
+conflicts = { cosmic-applet-mare = "*" }
 assets = [
     { source = "target/release/mare-player", dest = "/usr/bin/", mode = "755" },
-    { source = "target/standalone/app.desktop", dest = "/usr/share/applications/io.github.cosmic-applet-mare.desktop", mode = "644" },
-    { source = "target/standalone/app.metainfo.xml", dest = "/usr/share/metainfo/io.github.cosmic-applet-mare.metainfo.xml", mode = "644" },
-    { source = "resources/icon.svg", dest = "/usr/share/icons/hicolor/scalable/apps/io.github.cosmic-applet-mare.svg", mode = "644" },
+    { source = "target/standalone/app.desktop", dest = "/usr/share/applications/io.github.glima.CosmicExtAppletMare.desktop", mode = "644" },
+    { source = "target/standalone/app.metainfo.xml", dest = "/usr/share/metainfo/io.github.glima.CosmicExtAppletMare.metainfo.xml", mode = "644" },
+    { source = "resources/icon.svg", dest = "/usr/share/icons/hicolor/scalable/apps/io.github.glima.CosmicExtAppletMare.svg", mode = "644" },
     { source = "LICENSE", dest = "/usr/share/doc/mare-player/LICENSE", doc = true, mode = "644" },
 ]
 

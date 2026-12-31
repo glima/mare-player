@@ -68,7 +68,7 @@ won't tell you that a popup looks wrong.
 | `tests/`              | Integration tests                                             |
 | `fuzz/`               | cargo-fuzz targets (its own workspace)                        |
 
-The [guide](https://glima.github.io/mare-player/doc/cosmic_applet_mare/guide/)
+The [guide](https://glima.github.io/mare-player/doc/cosmic_ext_applet_mare/guide/)
 is the place to start reading: architecture, flows, the playback engine,
 what is asked of TIDAL, and the decisions the code keeps to. It is made of
 doc comments in `src/guide/` that link the functions they describe, so a
@@ -196,7 +196,7 @@ in binary size (`just bloat-check`).
 
 ## Translations
 
-Locales live in `i18n/<lang>/cosmic_applet_mare.ftl`, with `i18n/en/` as the
+Locales live in `i18n/<lang>/cosmic_ext_applet_mare.ftl`, with `i18n/en/` as the
 reference. Keep keys in the same order as `en`, translate the text rather
 than the key names, and run `just i18n-check` before submitting. Strings with
 units, TIDAL's own tier names, or anything shown next to data from the API
@@ -222,7 +222,7 @@ Include your distro and desktop, whether you're on the applet or standalone
 build, and the log:
 
 ```sh
-journalctl --user -o cat | grep cosmic-applet-mare      # applet, via cosmic-panel
+journalctl --user -o cat | grep CosmicExtAppletMare     # applet, via cosmic-panel
 mare-player 2>&1 | tee /tmp/mare.log                    # standalone
 ```
 

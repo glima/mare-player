@@ -14,7 +14,7 @@
 //! user nothing beyond logging in. When it isn't, we fall back to the https
 //! redirect and the user copies the address of the page that fails to load.
 //!
-//! The browser launches `cosmic-applet-mare <uri>`, a *second* process; the
+//! The browser launches `cosmic-ext-applet-mare <uri>`, a *second* process; the
 //! code verifier lives in the one already running. That process therefore
 //! forwards the URI over the session bus ([`forward_to_running_instance`]) and
 //! exits, and the running app picks it up from the service below.
@@ -33,9 +33,9 @@ pub const CALLBACK_REDIRECT_URI: &str = "tidal://login/auth";
 pub const PASTE_REDIRECT_URI: &str = "https://tidal.com/android/login/auth";
 
 /// Bus name the running instance owns so a callback process can find it.
-const BUS_NAME: &str = "io.github.cosmic_applet_mare.Login";
+const BUS_NAME: &str = "io.github.glima.CosmicExtAppletMare.Login";
 /// The object path the login callback is served at.
-const OBJECT_PATH: &str = "/io/github/cosmic_applet_mare/Login";
+const OBJECT_PATH: &str = "/io/github/glima/CosmicExtAppletMare/Login";
 
 /// Keeps the service's bus connection alive for the life of the process.
 static CONNECTION: std::sync::OnceLock<zbus::Connection> = std::sync::OnceLock::new();
@@ -46,7 +46,7 @@ struct LoginCallback {
     uri_tx: mpsc::UnboundedSender<String>,
 }
 
-#[interface(name = "io.github.cosmic_applet_mare.Login")]
+#[interface(name = "io.github.glima.CosmicExtAppletMare.Login")]
 impl LoginCallback {
     /// Hand a `tidal://login/auth?code=…` URI to the running app.
     async fn complete(&self, uri: String) {
@@ -89,7 +89,7 @@ pub async fn forward_to_running_instance(uri: &str) -> Result<(), String> {
     let connection = zbus::Connection::session().await.map_err(|e| format!("no session bus: {e}"))?;
 
     connection
-        .call_method(Some(BUS_NAME), OBJECT_PATH, Some("io.github.cosmic_applet_mare.Login"), "Complete", &(uri))
+        .call_method(Some(BUS_NAME), OBJECT_PATH, Some("io.github.glima.CosmicExtAppletMare.Login"), "Complete", &(uri))
         .await
         .map_err(|e| format!("no running Maré Player to hand the sign-in to: {e}"))?;
 
@@ -110,7 +110,7 @@ pub fn handler_is_registered() -> bool {
     };
     let handler = String::from_utf8_lossy(&out.stdout);
     let handler = handler.trim();
-    let ours = handler.starts_with("io.github.cosmic-applet-mare");
+    let ours = handler.starts_with("io.github.glima.CosmicExtAppletMare");
     if !ours {
         // Worth saying out loud: this is the whole difference between signing
         // in with one click and copying a URL, and the cause is never visible
@@ -118,7 +118,7 @@ pub fn handler_is_registered() -> bool {
         info!(
             handler = if handler.is_empty() { "(none)" } else { handler },
             "tidal:// is not routed to Maré, so the sign-in will ask for the URL by hand; \
-             claim it with: xdg-mime default io.github.cosmic-applet-mare.desktop x-scheme-handler/tidal"
+             claim it with: xdg-mime default io.github.glima.CosmicExtAppletMare.desktop x-scheme-handler/tidal"
         );
     }
     ours

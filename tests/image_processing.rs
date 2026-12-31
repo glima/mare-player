@@ -17,7 +17,7 @@
     clippy::wildcard_imports
 )]
 
-use cosmic_applet_mare::image_cache::{RgbaPixels, make_circular, make_grid_thumbnail};
+use cosmic_ext_applet_mare::image_cache::{RgbaPixels, make_circular, make_grid_thumbnail};
 use image::{ImageFormat, RgbaImage};
 use std::io::Cursor;
 

@@ -21,7 +21,7 @@
     clippy::wildcard_imports
 )]
 
-use cosmic_applet_mare::tidal::mpris::{LoopStatus, MprisCommand, MprisMetadata, MprisPlaybackStatus, MprisState};
+use cosmic_ext_applet_mare::tidal::mpris::{LoopStatus, MprisCommand, MprisMetadata, MprisPlaybackStatus, MprisState};
 
 // ===========================================================================
 // MprisPlaybackStatus — Default

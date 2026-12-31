@@ -103,7 +103,7 @@
 //! - TIDAL redirects to one of two addresses, chosen before the page is
 //!   opened by whether this desktop sends `tidal://` links to Maré
 //!   ([`redirect_uri`](crate::tidal::login_uri::redirect_uri)). If it does,
-//!   the browser starts `cosmic-applet-mare tidal://...`, which is a second
+//!   the browser starts `cosmic-ext-applet-mare tidal://...`, which is a second
 //!   process: `main` sees the URI, hands it to the running one over D-Bus
 //!   ([`forward_to_running_instance`](crate::tidal::login_uri::forward_to_running_instance))
 //!   and exits. It arrives as [`Message::LoginCallbackUri`].

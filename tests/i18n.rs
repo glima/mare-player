@@ -15,7 +15,7 @@
     clippy::wildcard_imports
 )]
 
-use cosmic_applet_mare::i18n;
+use cosmic_ext_applet_mare::i18n;
 use i18n_embed::LanguageLoader;
 use i18n_embed::unic_langid::LanguageIdentifier;
 
@@ -168,61 +168,61 @@ mod init_fn {
 mod fl_macro {
     #[test]
     fn fl_sign_in_returns_nonempty() {
-        cosmic_applet_mare::i18n::init(&[]);
-        let s = cosmic_applet_mare::fl!("sign-in");
+        cosmic_ext_applet_mare::i18n::init(&[]);
+        let s = cosmic_ext_applet_mare::fl!("sign-in");
         assert!(!s.is_empty());
     }
 
     #[test]
     fn fl_search_returns_nonempty() {
-        cosmic_applet_mare::i18n::init(&[]);
-        let s = cosmic_applet_mare::fl!("search");
+        cosmic_ext_applet_mare::i18n::init(&[]);
+        let s = cosmic_ext_applet_mare::fl!("search");
         assert!(!s.is_empty());
     }
 
     #[test]
     fn fl_settings_returns_nonempty() {
-        cosmic_applet_mare::i18n::init(&[]);
-        let s = cosmic_applet_mare::fl!("settings");
+        cosmic_ext_applet_mare::i18n::init(&[]);
+        let s = cosmic_ext_applet_mare::fl!("settings");
         assert!(!s.is_empty());
     }
 
     #[test]
     fn fl_loading_returns_nonempty() {
-        cosmic_applet_mare::i18n::init(&[]);
-        let s = cosmic_applet_mare::fl!("loading");
+        cosmic_ext_applet_mare::i18n::init(&[]);
+        let s = cosmic_ext_applet_mare::fl!("loading");
         assert!(!s.is_empty());
     }
 
     #[test]
     fn fl_known_keys_are_all_nonempty() {
-        cosmic_applet_mare::i18n::init(&[]);
-        assert!(!cosmic_applet_mare::fl!("sign-in").is_empty());
-        assert!(!cosmic_applet_mare::fl!("sign-out").is_empty());
-        assert!(!cosmic_applet_mare::fl!("search").is_empty());
-        assert!(!cosmic_applet_mare::fl!("settings").is_empty());
-        assert!(!cosmic_applet_mare::fl!("back").is_empty());
-        assert!(!cosmic_applet_mare::fl!("loading").is_empty());
-        assert!(!cosmic_applet_mare::fl!("cancel").is_empty());
+        cosmic_ext_applet_mare::i18n::init(&[]);
+        assert!(!cosmic_ext_applet_mare::fl!("sign-in").is_empty());
+        assert!(!cosmic_ext_applet_mare::fl!("sign-out").is_empty());
+        assert!(!cosmic_ext_applet_mare::fl!("search").is_empty());
+        assert!(!cosmic_ext_applet_mare::fl!("settings").is_empty());
+        assert!(!cosmic_ext_applet_mare::fl!("back").is_empty());
+        assert!(!cosmic_ext_applet_mare::fl!("loading").is_empty());
+        assert!(!cosmic_ext_applet_mare::fl!("cancel").is_empty());
     }
 
     #[test]
     fn fl_navigation_keys_all_resolve() {
-        cosmic_applet_mare::i18n::init(&[]);
-        assert!(!cosmic_applet_mare::fl!("search").is_empty());
-        assert!(!cosmic_applet_mare::fl!("settings").is_empty());
-        assert!(!cosmic_applet_mare::fl!("back").is_empty());
+        cosmic_ext_applet_mare::i18n::init(&[]);
+        assert!(!cosmic_ext_applet_mare::fl!("search").is_empty());
+        assert!(!cosmic_ext_applet_mare::fl!("settings").is_empty());
+        assert!(!cosmic_ext_applet_mare::fl!("back").is_empty());
     }
 
     #[test]
     fn fl_quality_keys_all_resolve() {
-        cosmic_applet_mare::i18n::init(&[]);
+        cosmic_ext_applet_mare::i18n::init(&[]);
         // The dropdown's own labels come from `AudioQuality::display_name()`
         // (see its docs for why they aren't localized); the prose beneath it is
         // what Fluent supplies.
-        assert!(!cosmic_applet_mare::fl!("quality-description-low").is_empty());
-        assert!(!cosmic_applet_mare::fl!("quality-description-high").is_empty());
-        assert!(!cosmic_applet_mare::fl!("quality-description-lossless").is_empty());
-        assert!(!cosmic_applet_mare::fl!("quality-description-hires").is_empty());
+        assert!(!cosmic_ext_applet_mare::fl!("quality-description-low").is_empty());
+        assert!(!cosmic_ext_applet_mare::fl!("quality-description-high").is_empty());
+        assert!(!cosmic_ext_applet_mare::fl!("quality-description-lossless").is_empty());
+        assert!(!cosmic_ext_applet_mare::fl!("quality-description-hires").is_empty());
     }
 }
