@@ -715,3 +715,10 @@ release version name="":
     just tag "{{ version }}" '{{ name }}'
     git push origin main
     git push origin "${tag}"
+    # What https://github.com/pop-os/cosmic-flatpak takes for the release,
+    # to open its pull request with (packaging/flatpak). The release is
+    # out by now, whatever comes of this.
+    just flatpak-release "${tag}" || {
+        echo "The release is pushed. Its files for cosmic-flatpak were not written: just flatpak-release ${tag}" >&2
+        exit 1
+    }
