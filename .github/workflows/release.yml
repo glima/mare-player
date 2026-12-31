@@ -116,6 +116,7 @@ jobs:
             META=target/standalone
           fi
           cp "$META/app.desktop" "$DIR/${{ env.APP_ID }}.desktop"
+          cp "$META/app-open.desktop" "$DIR/${{ env.APP_ID }}.open.desktop"
           cp "$META/app.metainfo.xml" "$DIR/${{ env.APP_ID }}.metainfo.xml"
           cp resources/icon.svg "$DIR/${{ env.APP_ID }}.svg"
           cp LICENSE "$DIR/"

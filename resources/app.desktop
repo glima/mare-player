@@ -3,13 +3,10 @@ Name=Maré Player
 Comment=Maré Player — a COSMIC desktop applet for TIDAL music streaming
 Type=Application
 Icon=io.github.glima.CosmicExtAppletMare
-Exec=cosmic-ext-applet-mare %u
+Exec=cosmic-ext-applet-mare
 Terminal=false
 StartupNotify=true
 Categories=COSMIC;AudioVideo;Audio;Music;Player;
-# TIDAL redirects the PKCE sign-in to `tidal://login/auth?code=…`; claiming
-# the scheme is what lets the browser hand the code straight to the player.
-MimeType=x-scheme-handler/tidal;
 Keywords=COSMIC;Maré;TIDAL;Music;Streaming;Audio
 NoDisplay=true
 X-CosmicApplet=true

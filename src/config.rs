@@ -18,6 +18,8 @@
 //! upgrade has anything to move: what is not moved cannot be lost in the
 //! moving, and the plays cannot be had again.
 
+use std::path::PathBuf;
+
 use cosmic::cosmic_config::{self, CosmicConfigEntry, cosmic_config_derive::CosmicConfigEntry};
 use serde::{Deserialize, Serialize};
 
@@ -35,6 +37,44 @@ pub const SETTINGS_ID: &str = "io.github.mare-player";
 /// keyring's service, and the cache database's directory. It is not the
 /// applet's name: see the [module](self).
 pub const DATA_NAME: &str = "cosmic-applet-mare";
+
+/// One of the user's directories, as the desktop has it.
+///
+/// In a Flatpak, `XDG_CONFIG_HOME` and the others are the sandbox's own,
+/// under `~/.var/app`. The desktop's is elsewhere: where
+/// `HOST_XDG_CONFIG_HOME` says, which Flatpak sets when the desktop has it
+/// somewhere of its choosing, and otherwise where it is by default, in the
+/// home directory. COSMIC's config system finds the settings by the same
+/// rule. What of the desktop's the sandbox has is what its manifest asks
+/// for (`packaging/flatpak`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UserDir {
+    /// `~/.config`: the settings, and the desktop's list of what opens what.
+    Config,
+    /// `~/.cache`: the plays, in [`DATA_NAME`].
+    Cache,
+    /// `~/.local/share`: the desktop entries the user installed.
+    Data,
+}
+
+impl UserDir {
+    /// The directory on the desktop this process runs on.
+    pub fn on_the_desktop(self) -> Option<PathBuf> {
+        let sandboxed = std::env::var_os("FLATPAK_ID").is_some();
+        self.given(sandboxed, |name| std::env::var_os(name).map(PathBuf::from), dirs::home_dir())
+    }
+
+    /// The directory, given whether this is a Flatpak, the environment and
+    /// the home directory.
+    fn given(self, sandboxed: bool, env: impl Fn(&str) -> Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
+        let (own, hosts, by_default): (fn() -> Option<PathBuf>, _, _) = match self {
+            Self::Config => (dirs::config_dir, "HOST_XDG_CONFIG_HOME", ".config"),
+            Self::Cache => (dirs::cache_dir, "HOST_XDG_CACHE_HOME", ".cache"),
+            Self::Data => (dirs::data_dir, "HOST_XDG_DATA_HOME", ".local/share"),
+        };
+        if sandboxed { env(hosts).or_else(|| home.map(|home| home.join(by_default))) } else { own() }
+    }
+}
 
 /// Audio quality settings for TIDAL playback
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -230,7 +270,31 @@ impl Default for Config {
 
 #[cfg(test)]
 mod tests {
-    use super::{ListSort, SortKey};
+    use super::{ListSort, SortKey, UserDir};
+    use std::path::PathBuf;
+
+    #[test]
+    fn in_a_flatpak_a_users_directory_is_the_desktops_and_not_the_sandboxs() {
+        let home = || Some(PathBuf::from("/home/someone"));
+        // Where the desktop has it by default: Flatpak says nothing.
+        let unset = |_: &str| None;
+        assert_eq!(UserDir::Config.given(true, unset, home()), Some("/home/someone/.config".into()));
+        assert_eq!(UserDir::Cache.given(true, unset, home()), Some("/home/someone/.cache".into()));
+        assert_eq!(UserDir::Data.given(true, unset, home()), Some("/home/someone/.local/share".into()));
+        // Where the desktop has it somewhere else: Flatpak says where.
+        let set = |name: &str| (name == "HOST_XDG_CACHE_HOME").then(|| PathBuf::from("/elsewhere/cache"));
+        assert_eq!(UserDir::Cache.given(true, set, home()), Some("/elsewhere/cache".into()));
+        assert_eq!(UserDir::Config.given(true, set, home()), Some("/home/someone/.config".into()));
+    }
+
+    #[test]
+    fn outside_a_flatpak_a_users_directory_is_where_the_environment_has_it() {
+        // Whatever Flatpak's variables say: they are not this process's.
+        let set = |_: &str| Some(PathBuf::from("/elsewhere"));
+        assert_eq!(UserDir::Config.given(false, set, None), dirs::config_dir());
+        assert_eq!(UserDir::Cache.given(false, set, None), dirs::cache_dir());
+        assert_eq!(UserDir::Data.given(false, set, None), dirs::data_dir());
+    }
 
     const A_Z: ListSort = ListSort { key: SortKey::Name, descending: false };
     const Z_A: ListSort = ListSort { key: SortKey::Name, descending: true };

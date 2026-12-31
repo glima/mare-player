@@ -130,6 +130,15 @@ class CommandLineTests(unittest.TestCase):
             self.assertIn("is cosmic-applet-mare, not cosmic-ext-applet-mare", result.stderr)
             self.assertFalse((root / "target").exists(), "nothing was prepared")
 
+            # And one whose package has the name, and no entry for the links.
+            (root / "Cargo.toml").write_text('[package]\nname = "cosmic-ext-applet-mare"\nversion = "0.5.0"\n')
+            subprocess.run([*git, "commit", "--quiet", "--no-gpg-sign", "-am", "the name"], check=True)
+            result = subprocess.run(["bash", str(root / "packaging/rpm/build-srpm.sh"), "HEAD"],
+                                    capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn("has no resources/app-open.desktop", result.stderr)
+            self.assertFalse((root / "target").exists(), "nothing was prepared")
+
 
 @unittest.skipUnless(shutil.which("rpmspec") and shutil.which("desktop-file-validate"),
                      "RPM and desktop-file-utils are needed for spec tests")
@@ -156,7 +165,6 @@ class SpecTests(unittest.TestCase):
                 self.assertEqual("Conflicts:      cosmic-applet-mare" in parsed.splitlines(), not applet)
                 self.assertEqual("--no-default-features --features wgpu" in parsed, not applet)
                 self.assertEqual("cargo build --release --frozen -p mare-video-window" in parsed, bool(applet))
-                self.assertIn("Requires:       wl-clipboard", parsed)
                 # Only the applet takes a package's place.
                 self.assertEqual("Obsoletes:      cosmic-applet-mare < 0.4.3" in parsed, bool(applet))
                 self.assertEqual("Provides:       cosmic-applet-mare = 0.3.4-1" in parsed, bool(applet))
@@ -164,19 +172,28 @@ class SpecTests(unittest.TestCase):
 
                 resources = root / "resources"
                 resources.mkdir()
-                for file in ("app.desktop", "app.metainfo.xml"):
+                for file in ("app.desktop", "app-open.desktop", "app.metainfo.xml"):
                     shutil.copyfile(PACKAGING.parents[1] / "resources" / file, resources / file)
                 desktop = resources / "app.desktop"
+                opens = resources / "app-open.desktop"
                 # What %prep does after unpacking the sources.
                 prep = parsed[parsed.index("# The sources are built as they are"):parsed.index("%build")]
                 subprocess.run(["bash", "-eu", "-c", prep], cwd=root, check=True)
-                result = subprocess.run(["desktop-file-validate", str(desktop)],
+                result = subprocess.run(["desktop-file-validate", str(desktop), str(opens)],
                                         capture_output=True, text=True, check=True)
                 self.assertNotIn("error:", result.stdout + result.stderr)
-                self.assertIn(f"Exec={name} %u", desktop.read_text())
+                # The player's own entry starts it, and names no link.
+                self.assertIn(f"Exec={name}", desktop.read_text().splitlines())
                 self.assertIn(f"NoDisplay={str(bool(applet)).lower()}", desktop.read_text())
                 self.assertEqual("X-CosmicApplet=true" in desktop.read_text(), bool(applet))
-                self.assertIn("MimeType=x-scheme-handler/tidal;", desktop.read_text())
+                self.assertNotIn("MimeType=", desktop.read_text())
+                # The other takes tidal:// links, and is no launcher.
+                self.assertIn(f"Exec={name} %u", opens.read_text().splitlines())
+                self.assertIn("MimeType=x-scheme-handler/tidal;", opens.read_text())
+                self.assertIn("NoDisplay=true", opens.read_text())
+                self.assertNotIn("X-CosmicApplet", opens.read_text())
+                for entry in ("%{appid}.desktop", "%{appid}.open.desktop"):
+                    self.assertEqual(text.count(f"%{{_datadir}}/applications/{entry}"), 3, entry)
                 self.assertEqual(ET.parse(resources / "app.metainfo.xml").find("provides/binary").text, name)
                 self.assertIn("Source1:        standalone-resources.sh", parsed)
 

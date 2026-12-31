@@ -173,7 +173,7 @@ from [Playback codecs](#playback-codecs-runtime).
 
 ### Any distribution (.tar.gz)
 
-The tarball holds the binaries, the desktop entry, the AppStream metadata and
+The tarball holds the binaries, the desktop entries, the AppStream metadata and
 the icon. Its name doesn't change between releases, so the latest one is
 always at the same URL. To install the **standalone app** under `/usr/local`:
 
@@ -182,7 +182,7 @@ curl -LO https://github.com/glima/mare-player/releases/latest/download/mare-play
 tar -xzf mare-player-x86_64.tar.gz
 cd mare-player
 sudo install -Dm755 -t /usr/local/bin mare-player
-sudo install -Dm644 -t /usr/local/share/applications io.github.glima.CosmicExtAppletMare.desktop
+sudo install -Dm644 -t /usr/local/share/applications io.github.glima.CosmicExtAppletMare.desktop io.github.glima.CosmicExtAppletMare.open.desktop
 sudo install -Dm644 -t /usr/local/share/metainfo io.github.glima.CosmicExtAppletMare.metainfo.xml
 sudo install -Dm644 -t /usr/local/share/icons/hicolor/scalable/apps io.github.glima.CosmicExtAppletMare.svg
 ```
@@ -193,9 +193,9 @@ and install both of its binaries, `cosmic-ext-applet-mare` and
 remove the installed files.
 
 The tarball doesn't bring its dependencies: you need D-Bus, libsecret,
-libxkbcommon and GStreamer with the [playback codecs](#playback-codecs-runtime),
-and `wl-clipboard` for Copy Link on Wayland. Desktop systems usually have the
-libraries already; the codecs and `wl-clipboard` may need installing.
+libxkbcommon and GStreamer with the [playback codecs](#playback-codecs-runtime).
+Desktop systems usually have the libraries already; the codecs may need
+installing.
 
 ### Playback codecs (runtime)
 
@@ -271,7 +271,7 @@ If the login screen asks you to paste a URL, another application owns the
 `tidal://` scheme. Take it back, as your user rather than root:
 
 ```sh
-xdg-mime default io.github.glima.CosmicExtAppletMare.desktop x-scheme-handler/tidal
+xdg-mime default io.github.glima.CosmicExtAppletMare.open.desktop x-scheme-handler/tidal
 ```
 
 ### Browsing & Playback

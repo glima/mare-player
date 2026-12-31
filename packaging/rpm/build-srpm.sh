@@ -45,6 +45,13 @@ if [[ "$crate" != cosmic-ext-applet-mare ]]; then
     echo "Use the packaging of a checkout of that ref." >&2
     exit 1
 fi
+# It installs the desktop entry that takes tidal:// links, too, which v0.5.0
+# has not: there the player's one entry does.
+if ! git -C "$repo" cat-file -e "$commit:resources/app-open.desktop" 2>/dev/null; then
+    echo "$ref has no resources/app-open.desktop, which this template installs: it cannot package it." >&2
+    echo "Use the packaging of a checkout of that ref." >&2
+    exit 1
+fi
 # Keep RPM ordering unambiguous. Prereleases need an explicit SemVer-to-RPM
 # policy; do not accidentally publish one as a stable update.
 if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then

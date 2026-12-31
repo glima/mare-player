@@ -289,7 +289,8 @@ impl cosmic::Application for AppModel {
         // file lock) and caching stays disabled for the session.
         let cache_db_task = Task::perform(
             async {
-                let path = dirs::cache_dir()
+                let path = crate::config::UserDir::Cache
+                    .on_the_desktop()
                     .unwrap_or_else(|| std::path::PathBuf::from("."))
                     .join(crate::config::DATA_NAME)
                     .join("cache.db");

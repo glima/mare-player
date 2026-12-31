@@ -81,11 +81,30 @@ mod applet {
 
     #[test]
     fn the_desktop_entry_and_the_metadata_name_the_applet() {
-        has_line("resources/app.desktop", &format!("Exec={NAME} %u"));
+        has_line("resources/app.desktop", &format!("Exec={NAME}"));
         has_line("resources/app.desktop", &format!("Icon={ID}"));
         has_line("resources/app.metainfo.xml", &format!("<id>{ID}</id>"));
         has_line("resources/app.metainfo.xml", &format!("<launchable type=\"desktop-id\">{ID}.desktop</launchable>"));
         has_line("resources/app.metainfo.xml", &format!("<binary>{NAME}</binary>"));
+    }
+
+    #[test]
+    fn the_entry_for_tidal_links_is_one_of_its_own_and_installed_where_it_is_looked_for() {
+        use cosmic_ext_applet_mare::tidal::login_uri::HANDLER_ENTRY;
+        // A Flatpak exports the entries named for its application, and no
+        // other: `<id>.desktop` and `<id>.<more>.desktop`.
+        assert_eq!(HANDLER_ENTRY, format!("{ID}.open.desktop"));
+        has_line("resources/app-open.desktop", &format!("Exec={NAME} %u"));
+        has_line("resources/app-open.desktop", "MimeType=x-scheme-handler/tidal;");
+        has_line("resources/app-open.desktop", "NoDisplay=true");
+        // The panel starts the applet with the words of its entry as they
+        // stand: its own entry names no link, and the links are not its.
+        assert!(!file("resources/app.desktop").contains("MimeType="));
+        // `just install`, the tarball of a release and the COPR package;
+        // the .deb and the .rpm are with the others.
+        has_line("justfile", "open-desktop-dst := base-dir / 'share' / 'applications' / appid + '.open.desktop'");
+        has_line(".github/workflows/release.yml", "cp \"$META/app-open.desktop\" \"$DIR/${{ env.APP_ID }}.open.desktop\"");
+        has_line("packaging/rpm/mare-player.spec.in", "%{_datadir}/applications/%{appid}.open.desktop");
     }
 
     #[test]
@@ -101,6 +120,7 @@ mod applet {
         }
         for path in [
             format!("usr/share/applications/{ID}.desktop"),
+            format!("usr/share/applications/{ID}.open.desktop"),
             format!("usr/share/metainfo/{ID}.metainfo.xml"),
             format!("usr/share/icons/hicolor/scalable/apps/{ID}.svg"),
         ] {

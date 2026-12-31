@@ -3,7 +3,7 @@
 //! Utility helper functions for Maré Player.
 //!
 //! This module contains shared utility functions used across the application,
-//! including clipboard operations, URL handling, and text manipulation.
+//! including URL handling and text manipulation.
 
 /// The song.link page for a TIDAL URL.
 ///
@@ -17,57 +17,6 @@
 /// of entity — `album.link` for albums — while this works for both.
 pub fn songlink_url(tidal_url: &str) -> String {
     format!("https://song.link/{tidal_url}")
-}
-
-/// Copy text to clipboard using system tools
-///
-/// Tries multiple clipboard tools in order of preference:
-/// 1. wl-copy (Wayland)
-/// 2. xclip (X11)
-/// 3. xsel (X11 fallback)
-pub async fn copy_to_clipboard(text: &str) -> Result<(), String> {
-    use tokio::process::Command;
-
-    // Try wl-copy first (Wayland)
-    let wl_result = Command::new("wl-copy").arg(text).output().await;
-
-    if let Ok(output) = wl_result
-        && output.status.success()
-    {
-        return Ok(());
-    }
-
-    // Fall back to xclip (X11)
-    let xclip_result = Command::new("xclip").args(["-selection", "clipboard"]).stdin(std::process::Stdio::piped()).spawn();
-
-    if let Ok(mut child) = xclip_result
-        && let Some(stdin) = child.stdin.as_mut()
-    {
-        use tokio::io::AsyncWriteExt;
-        if stdin.write_all(text.as_bytes()).await.is_ok()
-            && let Ok(status) = child.wait().await
-            && status.success()
-        {
-            return Ok(());
-        }
-    }
-
-    // Fall back to xsel
-    let xsel_result = Command::new("xsel").args(["--clipboard", "--input"]).stdin(std::process::Stdio::piped()).spawn();
-
-    if let Ok(mut child) = xsel_result
-        && let Some(stdin) = child.stdin.as_mut()
-    {
-        use tokio::io::AsyncWriteExt;
-        if stdin.write_all(text.as_bytes()).await.is_ok()
-            && let Ok(status) = child.wait().await
-            && status.success()
-        {
-            return Ok(());
-        }
-    }
-
-    Err("No clipboard tool available (tried wl-copy, xclip, xsel)".to_string())
 }
 
 /// Open a URL in the default browser via the XDG Desktop Portal (`OpenURI`

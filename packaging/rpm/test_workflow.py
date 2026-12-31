@@ -330,10 +330,14 @@ class StandaloneMetadataTests(unittest.TestCase):
                 with self.subTest(variant=variant):
                     contents = self.tarball(root, variant, binary)
                     desktop = (contents / f"{app_id}.desktop").read_text()
-                    self.assertIn(f"Exec={binary} %u", desktop)
+                    self.assertIn(f"Exec={binary}", desktop.splitlines())
                     self.assertIn(f"NoDisplay={str(applet).lower()}", desktop)
                     self.assertEqual("X-CosmicApplet=true" in desktop, applet)
-                    self.assertIn("MimeType=x-scheme-handler/tidal;", desktop)
+                    self.assertNotIn("MimeType=", desktop)
+                    opens = (contents / f"{app_id}.open.desktop").read_text()
+                    self.assertIn(f"Exec={binary} %u", opens.splitlines())
+                    self.assertIn("MimeType=x-scheme-handler/tidal;", opens)
+                    self.assertIn("NoDisplay=true", opens)
                     metainfo = (contents / f"{app_id}.metainfo.xml").read_text()
                     self.assertIn(f"<binary>{binary}</binary>", metainfo)
                     self.assertEqual((contents / "mare-video-window").exists(), applet)
@@ -352,6 +356,7 @@ class StandaloneMetadataTests(unittest.TestCase):
             with self.subTest(package=package):
                 folder = "target/standalone" if package.endswith("standalone") else "resources"
                 self.assertIn(f"{folder}/app.desktop", paths)
+                self.assertIn(f"{folder}/app-open.desktop", paths)
                 self.assertIn(f"{folder}/app.metainfo.xml", paths)
 
 

@@ -416,20 +416,19 @@ impl AppModel {
     /// Copy `url` to the clipboard, open it in the browser, and show a brief
     /// confirmation. Shared by the song.link result handler and the direct
     /// video-link share path.
+    ///
+    /// The clipboard is the player's own, as the desktop gives one to each
+    /// program with a window: what is copied is there for as long as the
+    /// player runs, or until something else is copied.
     fn copy_and_open_share(&mut self, url: String) -> Task<cosmic::Action<Message>> {
-        let url_for_clipboard = url.clone();
         let url_for_browser = url.clone();
-        tokio::spawn(async move {
-            if let Err(e) = crate::helpers::copy_to_clipboard(&url_for_clipboard).await {
-                tracing::warn!("Failed to copy to clipboard: {}", e);
-            }
-        });
         tokio::spawn(async move {
             if let Err(e) = crate::helpers::open_in_browser(&url_for_browser).await {
                 tracing::warn!("Failed to open in browser: {}", e);
             }
         });
-        self.show_note(format!("Link copied & opened: {}", url))
+        let note = self.show_note(format!("Link copied & opened: {}", url));
+        Task::batch([cosmic::iced::clipboard::write(url), note])
     }
 
     /// Show `note` in the green banner for three seconds. Notes have their

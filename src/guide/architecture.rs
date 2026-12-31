@@ -559,7 +559,7 @@
 //! | [`crate::image_cache`] | Covers: memory, then the database, then the network, and the circles and grids made of them |
 //! | [`crate::config`] | The settings |
 //! | [`crate::update_check`] | Whether a newer release is out |
-//! | [`crate::logging`], [`crate::helpers`], [`crate::i18n`] | The log level changed while running; the clipboard, the browser, small formatting; translations |
+//! | [`crate::logging`], [`crate::helpers`], [`crate::i18n`] | The log level changed while running; the browser, small formatting; translations |
 //! | `mare_video_window` | The companion process, a crate of its own in these pages |
 //!
 //! The crates underneath, and what each is for:

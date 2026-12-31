@@ -131,7 +131,8 @@
 //! No test signs in, and none touches the keyring or the session bus. Two
 //! things are read from the machine the tests run on: a model made by
 //! `init` starts from the user's settings, as the player does, and one test
-//! asks `xdg-mime` who handles `tidal://` links. Neither is written to.
+//! reads the desktop's lists of who opens `tidal://` links. Neither is
+//! written to.
 //!
 //! # What `just check` holds to
 //!

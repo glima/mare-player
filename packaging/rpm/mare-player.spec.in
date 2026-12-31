@@ -47,8 +47,6 @@ Requires:       gstreamer1-plugins-base%{?_isa}
 Requires:       gstreamer1-plugins-good%{?_isa}
 Requires:       gstreamer1-plugins-bad-free%{?_isa}
 Requires:       hicolor-icon-theme
-# Copy Link uses wl-copy on Wayland (with X11 fallbacks when available).
-Requires:       wl-clipboard
 # Full AAC/H.264 support additionally needs codecs from RPM Fusion. Do not
 # require a non-Fedora repository just to install this package.
 %if %{applet}
@@ -102,6 +100,7 @@ install -Dpm0755 target/release/cosmic-ext-applet-mare %{buildroot}%{_bindir}/%{
 install -Dpm0755 target/release/mare-video-window %{buildroot}%{_bindir}/mare-video-window
 %endif
 install -Dpm0644 resources/app.desktop %{buildroot}%{_datadir}/applications/%{appid}.desktop
+install -Dpm0644 resources/app-open.desktop %{buildroot}%{_datadir}/applications/%{appid}.open.desktop
 install -Dpm0644 resources/app.metainfo.xml %{buildroot}%{_datadir}/metainfo/%{appid}.metainfo.xml
 install -Dpm0644 resources/icon.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{appid}.svg
 install -Dpm0644 resources/icon.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/%{appid}-symbolic.svg
@@ -118,6 +117,7 @@ find vendor -type f \( -iname '*licen[cs]e*' -o -iname 'copying*' \
 
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/%{appid}.desktop
+desktop-file-validate %{buildroot}%{_datadir}/applications/%{appid}.open.desktop
 
 %files
 %license LICENSE bundled-licenses
@@ -127,6 +127,7 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/%{appid}.desktop
 %{_bindir}/mare-video-window
 %endif
 %{_datadir}/applications/%{appid}.desktop
+%{_datadir}/applications/%{appid}.open.desktop
 %{_datadir}/metainfo/%{appid}.metainfo.xml
 %{_datadir}/icons/hicolor/scalable/apps/%{appid}.svg
 %{_datadir}/icons/hicolor/scalable/apps/%{appid}-symbolic.svg

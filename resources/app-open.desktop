@@ -1,0 +1,14 @@
+[Desktop Entry]
+Name=Maré Player
+Comment=Finish signing in to TIDAL in Maré Player
+Type=Application
+Icon=io.github.glima.CosmicExtAppletMare
+Exec=cosmic-ext-applet-mare %u
+Terminal=false
+StartupNotify=false
+NoDisplay=true
+# TIDAL redirects the PKCE sign-in to `tidal://login/auth?code=…`; claiming
+# the scheme is what lets the browser hand the code straight to the player.
+# The entry is apart from the player's own, which the panel starts the
+# applet by, with the words of its `Exec` as they stand.
+MimeType=x-scheme-handler/tidal;

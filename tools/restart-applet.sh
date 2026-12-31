@@ -22,8 +22,8 @@
 # another program. The panel is never restarted from here.
 #
 # What an applet was started with does not say whose it is: the panel
-# starts one with the words of its desktop entry's `Exec` as they stand,
-# so this one runs as `cosmic-ext-applet-mare %u`.
+# starts one with the words of its desktop entry's `Exec`, which are the
+# program's name and no more, as anyone starting it by hand would.
 #
 #   restart-applet.sh PROGRAM APPID [REPLACED_APPID]
 #

@@ -26,6 +26,8 @@ bin-dst := base-dir / 'bin' / name
 standalone-bin-dst := base-dir / 'bin' / standalone-name
 video-window-bin-dst := base-dir / 'bin' / video-window-name
 desktop-dst := base-dir / 'share' / 'applications' / appid + '.desktop'
+# The entry that takes `tidal://` links: see resources/app-open.desktop.
+open-desktop-dst := base-dir / 'share' / 'applications' / appid + '.open.desktop'
 icon-dst := base-dir / 'share' / 'icons' / 'hicolor' / 'scalable' / 'apps' / appid + '.svg'
 icon-symbolic-dst := base-dir / 'share' / 'icons' / 'hicolor' / 'symbolic' / 'apps' / appid + '-symbolic.svg'
 icon-scalable-symbolic-dst := base-dir / 'share' / 'icons' / 'hicolor' / 'scalable' / 'apps' / appid + '-symbolic.svg'
@@ -393,6 +395,7 @@ _install profile: _remove-replaced
     install -Dm0755 {{ cargo-target-dir / profile / name }} {{ bin-dst }}
     install -Dm0755 {{ cargo-target-dir / profile / video-window-name }} {{ video-window-bin-dst }}
     install -Dm0644 resources/app.desktop {{ desktop-dst }}
+    install -Dm0644 resources/app-open.desktop {{ open-desktop-dst }}
     install -Dm0644 resources/app.metainfo.xml {{ appdata-dst }}
     install -Dm0644 resources/icon.svg {{ icon-dst }}
     install -Dm0644 resources/icon.svg {{ icon-symbolic-dst }}
@@ -405,7 +408,7 @@ _install profile: _remove-replaced
     # it has to be set as the invoking user — as root it lands in /root and the
     # sign-in silently falls back to the paste box. Best-effort either way.
     -update-desktop-database {{ base-dir }}/share/applications 2>/dev/null
-    -{{ as-invoking-user }} xdg-mime default io.github.glima.CosmicExtAppletMare.desktop x-scheme-handler/tidal
+    -{{ as-invoking-user }} xdg-mime default {{ appid }}.open.desktop x-scheme-handler/tidal
     -{{ if rootdir == '' { 'sh tools/restart-applet.sh ' + bin-dst + ' ' + appid + ' ' + replaced-appid } else { 'true' } }}
 
 # Has the panel swap the applet it runs for the installed one, the panel itself left running (`install` ends with it)
@@ -422,6 +425,7 @@ _install-standalone profile: _remove-replaced
     # A temporary directory, not target/: this usually runs under sudo.
     d=$(mktemp -d) && sh packaging/standalone-resources.sh resources "$d" \
         && install -Dm0644 "$d/app.desktop" {{ desktop-dst }} \
+        && install -Dm0644 "$d/app-open.desktop" {{ open-desktop-dst }} \
         && install -Dm0644 "$d/app.metainfo.xml" {{ appdata-dst }}; s=$?; rm -rf "$d"; exit $s
     install -Dm0644 resources/icon.svg {{ icon-dst }}
     install -Dm0644 resources/icon.svg {{ icon-symbolic-dst }}
@@ -429,7 +433,7 @@ _install-standalone profile: _remove-replaced
 
     # Same `tidal://` handler registration as the applet install — see there.
     -update-desktop-database {{ base-dir }}/share/applications 2>/dev/null
-    -{{ as-invoking-user }} xdg-mime default io.github.glima.CosmicExtAppletMare.desktop x-scheme-handler/tidal
+    -{{ as-invoking-user }} xdg-mime default {{ appid }}.open.desktop x-scheme-handler/tidal
 
 # Installs release build
 install: (_install 'release')
@@ -445,7 +449,7 @@ install-standalone-debug: (_install-standalone 'debug')
 
 # Uninstalls installed files
 uninstall: _remove-replaced
-    rm -f {{ bin-dst }} {{ video-window-bin-dst }} {{ standalone-bin-dst }} {{ desktop-dst }} {{ appdata-dst }} {{ icon-dst }} {{ icon-symbolic-dst }} {{ icon-scalable-symbolic-dst }}
+    rm -f {{ bin-dst }} {{ video-window-bin-dst }} {{ standalone-bin-dst }} {{ desktop-dst }} {{ open-desktop-dst }} {{ appdata-dst }} {{ icon-dst }} {{ icon-symbolic-dst }} {{ icon-scalable-symbolic-dst }}
 
 # Check that all locale .ftl files have the same keys as the English reference
 i18n-check:

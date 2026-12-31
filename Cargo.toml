@@ -156,6 +156,7 @@ assets = [
     ["target/release/cosmic-ext-applet-mare", "usr/bin/", "755"],
     ["target/release/mare-video-window", "usr/bin/", "755"],
     ["resources/app.desktop", "usr/share/applications/io.github.glima.CosmicExtAppletMare.desktop", "644"],
+    ["resources/app-open.desktop", "usr/share/applications/io.github.glima.CosmicExtAppletMare.open.desktop", "644"],
     ["resources/app.metainfo.xml", "usr/share/metainfo/io.github.glima.CosmicExtAppletMare.metainfo.xml", "644"],
     ["resources/icon.svg", "usr/share/icons/hicolor/scalable/apps/io.github.glima.CosmicExtAppletMare.svg", "644"],
     ["LICENSE", "usr/share/doc/cosmic-ext-applet-mare/LICENSE", "644"],
@@ -173,6 +174,7 @@ replaces = ""
 assets = [
     ["target/release/mare-player", "usr/bin/", "755"],
     ["target/standalone/app.desktop", "usr/share/applications/io.github.glima.CosmicExtAppletMare.desktop", "644"],
+    ["target/standalone/app-open.desktop", "usr/share/applications/io.github.glima.CosmicExtAppletMare.open.desktop", "644"],
     ["target/standalone/app.metainfo.xml", "usr/share/metainfo/io.github.glima.CosmicExtAppletMare.metainfo.xml", "644"],
     ["resources/icon.svg", "usr/share/icons/hicolor/scalable/apps/io.github.glima.CosmicExtAppletMare.svg", "644"],
     ["LICENSE", "usr/share/doc/mare-player/LICENSE", "644"],
@@ -184,6 +186,7 @@ assets = [
     { source = "target/release/cosmic-ext-applet-mare", dest = "/usr/bin/", mode = "755" },
     { source = "target/release/mare-video-window", dest = "/usr/bin/", mode = "755" },
     { source = "resources/app.desktop", dest = "/usr/share/applications/io.github.glima.CosmicExtAppletMare.desktop", mode = "644" },
+    { source = "resources/app-open.desktop", dest = "/usr/share/applications/io.github.glima.CosmicExtAppletMare.open.desktop", mode = "644" },
     { source = "resources/app.metainfo.xml", dest = "/usr/share/metainfo/io.github.glima.CosmicExtAppletMare.metainfo.xml", mode = "644" },
     { source = "resources/icon.svg", dest = "/usr/share/icons/hicolor/scalable/apps/io.github.glima.CosmicExtAppletMare.svg", mode = "644" },
     { source = "LICENSE", dest = "/usr/share/doc/cosmic-ext-applet-mare/LICENSE", doc = true, mode = "644" },
@@ -215,6 +218,7 @@ conflicts = { cosmic-applet-mare = "*" }
 assets = [
     { source = "target/release/mare-player", dest = "/usr/bin/", mode = "755" },
     { source = "target/standalone/app.desktop", dest = "/usr/share/applications/io.github.glima.CosmicExtAppletMare.desktop", mode = "644" },
+    { source = "target/standalone/app-open.desktop", dest = "/usr/share/applications/io.github.glima.CosmicExtAppletMare.open.desktop", mode = "644" },
     { source = "target/standalone/app.metainfo.xml", dest = "/usr/share/metainfo/io.github.glima.CosmicExtAppletMare.metainfo.xml", mode = "644" },
     { source = "resources/icon.svg", dest = "/usr/share/icons/hicolor/scalable/apps/io.github.glima.CosmicExtAppletMare.svg", mode = "644" },
     { source = "LICENSE", dest = "/usr/share/doc/mare-player/LICENSE", doc = true, mode = "644" },

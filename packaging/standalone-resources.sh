@@ -1,12 +1,14 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
 #
-# Derive the standalone application's desktop entry and AppStream metadata
-# from the panel applet's (resources/app.desktop, resources/app.metainfo.xml).
+# Derive the standalone application's desktop entries and AppStream metadata
+# from the panel applet's (resources/app.desktop, resources/app-open.desktop,
+# resources/app.metainfo.xml).
 #
 # Usage: sh packaging/standalone-resources.sh RESOURCES_DIR OUT_DIR
 #
-# Writes OUT_DIR/app.desktop and OUT_DIR/app.metainfo.xml; OUT_DIR may be
+# Writes OUT_DIR/app.desktop, OUT_DIR/app-open.desktop and
+# OUT_DIR/app.metainfo.xml; OUT_DIR may be
 # RESOURCES_DIR. This is the one place the standalone differences live: the
 # just install recipe, the release workflow (.deb, .rpm, tarball) and the
 # COPR spec all call it. The spec ships it as a separate source, so packaging
@@ -22,15 +24,18 @@ out=$2
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# Keep the shared application ID and the tidal:// handler, but make the
-# launcher visible, point it at the standalone binary, and stop declaring a
-# panel applet.
-sed -e 's|^Exec=cosmic-ext-applet-mare|Exec=mare-player|' \
+# Keep the shared application ID, but make the launcher visible, point it
+# at the standalone binary, and stop declaring a panel applet.
+sed -e 's|^Exec=cosmic-ext-applet-mare$|Exec=mare-player|' \
     -e 's|^Comment=.*|Comment=Maré Player — TIDAL streaming for COSMIC|' \
     -e 's|^NoDisplay=true|NoDisplay=false|' \
     -e '/^X-CosmicApplet=/d' \
     -e '/^X-CosmicHoverPopup=/d' \
     "$src/app.desktop" > "$tmp/app.desktop"
+
+# The entry that takes tidal:// links hands them to the standalone binary.
+sed -e 's|^Exec=cosmic-ext-applet-mare %u$|Exec=mare-player %u|' \
+    "$src/app-open.desktop" > "$tmp/app-open.desktop"
 
 # Describe the window application, name its binary, and lead with the
 # standalone screenshot.
@@ -56,14 +61,17 @@ check() {
         exit 1
     fi
 }
-check '^Exec=mare-player ' app.desktop
+check '^Exec=mare-player$' app.desktop
 check '^NoDisplay=false$' app.desktop
+check '^Exec=mare-player %u$' app-open.desktop
+check '^MimeType=x-scheme-handler/tidal;$' app-open.desktop
 check '<binary>mare-player</binary>' app.metainfo.xml
-if grep -q '^X-CosmicApplet=\|cosmic-ext-applet-mare %u' "$tmp/app.desktop"; then
-    echo "$0: app.desktop still describes the panel applet" >&2
+if grep -q '^X-CosmicApplet=\|^Exec=cosmic-ext-applet-mare' "$tmp/app.desktop" "$tmp/app-open.desktop"; then
+    echo "$0: a desktop entry still describes the panel applet" >&2
     exit 1
 fi
 
 mkdir -p "$out"
 cat "$tmp/app.desktop" > "$out/app.desktop"
+cat "$tmp/app-open.desktop" > "$out/app-open.desktop"
 cat "$tmp/app.metainfo.xml" > "$out/app.metainfo.xml"
