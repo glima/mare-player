@@ -21,6 +21,8 @@ as-invoking-user := if env('SUDO_USER', '') != '' { 'sudo -u ' + env('SUDO_USER'
 
 base-dir := absolute_path(clean(rootdir / prefix))
 cargo-target-dir := env('CARGO_TARGET_DIR', 'target')
+# What building the Flatpak makes and keeps: `just flatpak`.
+flatpak-dir := cargo-target-dir / 'flatpak'
 appdata-dst := base-dir / 'share' / 'appdata' / appid + '.metainfo.xml'
 bin-dst := base-dir / 'bin' / name
 standalone-bin-dst := base-dir / 'bin' / standalone-name
@@ -410,6 +412,78 @@ _install profile: _remove-replaced
     -update-desktop-database {{ base-dir }}/share/applications 2>/dev/null
     -{{ as-invoking-user }} xdg-mime default {{ appid }}.open.desktop x-scheme-handler/tidal
     -{{ if rootdir == '' { 'sh tools/restart-applet.sh ' + bin-dst + ' ' + appid + ' ' + replaced-appid } else { 'true' } }}
+
+# Build the applet as a Flatpak from this tree and install it for this
+# user: packaging/flatpak, and its README. What the manifest names is
+# fetched first, the runtime and the SDK from Flathub among it; the build
+# itself has no network. Needs flatpak-builder.
+#
+# flatpak-builder sets Git LFS up wherever it unpacks a Git source, which
+# writes to the Git configuration and the hooks of whoever builds, and
+# fails on hooks it did not put there. So its Git is given a
+# configuration of its own.
+flatpak: flatpak-sources
+    GIT_CONFIG_GLOBAL="{{ absolute_path(flatpak-dir / 'gitconfig') }}" \
+        flatpak-builder --user --install --force-clean --install-deps-from=flathub \
+        --state-dir="{{ flatpak-dir / 'state' }}" "{{ flatpak-dir / 'build' }}" \
+        "packaging/flatpak/{{ appid }}.json"
+
+# List the crates of `lock` as sources a Flatpak build fetches, in `out`:
+# what the manifest takes for `cargo-sources.json`. Needs uv, or python3
+# with aiohttp and tomlkit.
+#
+# The list is made by flatpak-cargo-generator.py, a script of
+# https://github.com/flatpak/flatpak-builder-tools, which is fetched and
+# run here. It is taken at one commit of that repository
+# (`generator_commit`), where it cannot change, and run only if it is the
+# file expected (`generator_sha256`, its SHA-256 at that commit). For a
+# newer one, change the two together.
+flatpak-sources lock='Cargo.lock' out='packaging/flatpak/cargo-sources.json':
+    #!/usr/bin/env bash
+    set -euo pipefail
+    generator_commit=41c20aa10819cdb2a4f3ca171758a96d1955c018
+    generator_sha256=0a2db6be87d75910facef28ab46d4d6460802e8419ab850d0caa6a364d26b380
+    generator="{{ flatpak-dir }}/flatpak-cargo-generator-$generator_commit.py"
+    if ! echo "$generator_sha256  $generator" | sha256sum --check --status 2>/dev/null; then
+        mkdir -p "{{ flatpak-dir }}"
+        curl -fsSL -o "$generator" \
+            "https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/$generator_commit/cargo/flatpak-cargo-generator.py"
+        echo "$generator_sha256  $generator" | sha256sum --check --quiet
+    fi
+    if command -v uv >/dev/null 2>&1; then
+        uv run --quiet --script "$generator" "{{ lock }}" -o "{{ out }}"
+    else
+        python3 "$generator" "{{ lock }}" -o "{{ out }}"
+    fi
+
+# Write what https://github.com/pop-os/cosmic-flatpak takes for the release
+# `tag`, under `app/` in the target directory: the manifest of that tag,
+# with the tag for the source it builds, and that tag's cargo-sources.json.
+flatpak-release tag:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out="{{ flatpak-dir / 'app' / appid }}"
+    commit=$(git rev-parse --verify --quiet "{{ tag }}^{commit}") || { echo "{{ tag }}: no such tag" >&2; exit 1; }
+    git cat-file -e "$commit:packaging/flatpak/{{ appid }}.json" 2>/dev/null \
+        || { echo "{{ tag }} has no packaging/flatpak/{{ appid }}.json" >&2; exit 1; }
+    mkdir -p "$out"
+    git show "$commit:Cargo.lock" > "{{ flatpak-dir }}/Cargo.lock"
+    just flatpak-sources "{{ flatpak-dir }}/Cargo.lock" "$out/cargo-sources.json"
+    git show "$commit:packaging/flatpak/{{ appid }}.json" | python3 -c '
+    import json, sys
+    manifest = json.load(sys.stdin)
+    tag, commit = sys.argv[1:]
+    # In the tree the source is the tree itself; of a release, its tag.
+    manifest["modules"][0]["sources"][0] = {
+        "type": "git",
+        "url": "https://github.com/glima/mare-player.git",
+        "tag": tag,
+        "commit": commit,
+    }
+    json.dump(manifest, sys.stdout, indent=2, ensure_ascii=False)
+    print()
+    ' "{{ tag }}" "$commit" > "$out/{{ appid }}.json"
+    echo "Written to $out"
 
 # Has the panel swap the applet it runs for the installed one, the panel itself left running (`install` ends with it)
 restart:

@@ -18,4 +18,7 @@ debian/*
 # Packages of the diagram checker (tools/mermaid-check) and of the website
 # (site), installed by npm
 node_modules/
+# The crates the Flatpak is built from, made from Cargo.lock by
+# `just flatpak-sources`
+packaging/flatpak/cargo-sources.json
 __pycache__/

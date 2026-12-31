@@ -357,6 +357,8 @@ A [justfile](./justfile) provides all common workflows:
 | `just install-standalone` | Install standalone app system-wide |
 | `just install-standalone-debug` | Install standalone app (debug build) |
 | `just uninstall` | Remove installed files |
+| `just flatpak` | Build the applet as a Flatpak from this tree and install it for your user ([packaging/flatpak](packaging/flatpak/README.md)) |
+| `just flatpak-release <tag>` | Write a release's manifest and crate list for [cosmic-flatpak](https://github.com/pop-os/cosmic-flatpak) |
 | `just clean` | `cargo clean` |
 | `just clean-dist` | Clean build artifacts and vendored deps |
 | `just vendor` | Vendor dependencies for offline builds |
