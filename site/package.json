@@ -12,7 +12,7 @@
   },
   "overrides": {
     "@donmccurdy/caporal": {
-      "glob": "15.0.2"
+      "glob": "15.0.20"
     }
   }
 }
