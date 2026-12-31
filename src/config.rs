@@ -74,38 +74,11 @@ impl AudioQuality {
         }
     }
 
-    /// Convert to tidlers AudioQuality
+    /// The tier asked of TIDAL, as tidlers names it. Its `Display` is the
+    /// name TIDAL's API gives the tier, `HI_RES_LOSSLESS` for
+    /// [`HiRes`](Self::HiRes): what a playback request and a play's report
+    /// carry.
     pub fn to_tidlers(self) -> tidlers::client::models::playback::AudioQuality {
-        match self {
-            AudioQuality::Low => tidlers::client::models::playback::AudioQuality::Low,
-            AudioQuality::High => tidlers::client::models::playback::AudioQuality::High,
-            AudioQuality::Lossless => tidlers::client::models::playback::AudioQuality::Lossless,
-            AudioQuality::HiRes => tidlers::client::models::playback::AudioQuality::HiRes,
-        }
-    }
-
-    /// The string TIDAL's `audioquality` request parameter expects.
-    ///
-    /// Deliberately not derived from [`Self::to_tidlers`]: tidlers renders its
-    /// `HiRes` as `HI_RES`, the MQA-era tier TIDAL retired, and asking for a
-    /// tier that no longer exists earns a silent downgrade to `LOSSLESS`. The
-    /// FLAC hi-res tier — "Max" in TIDAL's own UI, up to 24-bit / 192 kHz — is
-    /// `HI_RES_LOSSLESS`.
-    pub fn tidal_param(self) -> &'static str {
-        match self {
-            AudioQuality::Low => "LOW",
-            AudioQuality::High => "HIGH",
-            AudioQuality::Lossless => "LOSSLESS",
-            AudioQuality::HiRes => "HI_RES_LOSSLESS",
-        }
-    }
-
-    /// The tidlers tier to request.
-    ///
-    /// `HiRes` maps to `HiResLossless`, the FLAC tier: tidlers' `HiRes`
-    /// renders as `HI_RES`, the retired MQA-era name that TIDAL answers with
-    /// `LOSSLESS` instead of erroring.
-    pub fn tidlers_quality(self) -> tidlers::client::models::playback::AudioQuality {
         use tidlers::client::models::playback::AudioQuality as Tier;
         match self {
             AudioQuality::Low => Tier::Low,

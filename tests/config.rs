@@ -146,9 +146,21 @@ mod audio_quality_to_tidlers {
     }
 
     #[test]
-    fn hires_converts_to_tidlers_hires() {
+    fn hires_converts_to_tidlers_hires_lossless() {
         let result = AudioQuality::HiRes.to_tidlers();
-        assert!(matches!(result, TidlersQuality::HiRes));
+        assert!(matches!(result, TidlersQuality::HiResLossless));
+    }
+
+    #[test]
+    fn each_tier_is_asked_for_by_the_name_tidal_gives_it() {
+        for (quality, name) in [
+            (AudioQuality::Low, "LOW"),
+            (AudioQuality::High, "HIGH"),
+            (AudioQuality::Lossless, "LOSSLESS"),
+            (AudioQuality::HiRes, "HI_RES_LOSSLESS"),
+        ] {
+            assert_eq!(quality.to_tidlers().to_string(), name);
+        }
     }
 
     #[test]

@@ -163,11 +163,10 @@
 //! | Lossless | `LOSSLESS` | FLAC, 16-bit, 44.1 kHz |
 //! | Hi-Res, the default | `HI_RES_LOSSLESS` | FLAC, up to 24-bit, 192 kHz |
 //!
-//! - **The name matters.** tidlers' `HiRes` is sent as `HI_RES`, the name
-//!   of a tier TIDAL has retired, and a request for a tier that no longer
-//!   exists is answered with `LOSSLESS`, not with an error. Maré asks for
-//!   tidlers' `HiResLossless`
-//!   ([`AudioQuality::tidlers_quality`](crate::config::AudioQuality::tidlers_quality)).
+//! - **A tier has one name.** The setting is turned into tidlers' tier
+//!   ([`AudioQuality::to_tidlers`](crate::config::AudioQuality::to_tidlers)),
+//!   which writes the name in the table into the request, and reads the
+//!   one in the answer back as a tier.
 //! - **A tier out of reach is answered with a lower one**, silently: when
 //!   the client is not granted it (see above), and when the recording does
 //!   not exist in it, which is true of most of the catalogue.

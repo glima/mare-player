@@ -1255,17 +1255,9 @@ impl AppModel {
         // Finalize whatever was playing before (skip/replace case).
         let report_task = self.finalize_and_report_play_session();
 
-        // Map the user's configured quality preference to the TIDAL
-        // string the event-producer expects.  TIDAL's modern hi-res tier
-        // is wire-named HI_RES_LOSSLESS even though tidlers' Display
-        // emits the older HI_RES; the latter is no longer accepted in
-        // playback_session events.
-        let quality = match self.config.audio_quality {
-            crate::config::AudioQuality::Low => "LOW",
-            crate::config::AudioQuality::High => "HIGH",
-            crate::config::AudioQuality::Lossless => "LOSSLESS",
-            crate::config::AudioQuality::HiRes => "HI_RES_LOSSLESS",
-        };
+        // The tier the setting asks for, which the event carries by the
+        // name TIDAL's API gives it.
+        let quality = self.config.audio_quality.to_tidlers();
 
         // Use the threaded container source (ALBUM / PLAYLIST / MIX /
         // ARTIST) when available so TIDAL's play_log consumer surfaces

@@ -1453,7 +1453,7 @@ impl TidalAppClient {
         info!("Getting playback URL for track: {} with quality: {:?}", track_id, self.audio_quality);
 
         let config = TrackPlaybackInfoConfig {
-            audio_quality: Some(self.audio_quality.tidlers_quality()),
+            audio_quality: Some(self.audio_quality.to_tidlers()),
             playback_mode: Some(PlaybackMode::Stream),
             asset_presentation: Some(AssetPresentation::Full),
         };
@@ -1474,8 +1474,8 @@ impl TidalAppClient {
         });
 
         if let Some(served) = &stream_quality {
-            let requested = self.audio_quality.tidal_param();
-            if served.quality != requested {
+            let requested = self.audio_quality.to_tidlers();
+            if info.served_quality().as_ref() != Some(&requested) {
                 // Once per track id — see `warned_downgrades`.
                 let first_time = self.warned_downgrades.lock().map(|mut seen| seen.insert(track_id.to_string())).unwrap_or(true);
                 if first_time {

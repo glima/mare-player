@@ -6778,7 +6778,7 @@ dependencies = [
 [[package]]
 name = "tidlers"
 version = "0.7.0"
-source = "git+https://codeberg.org/tomkoid/tidlers.git#31faabd4edd6f6bf8a65c80127914cfad2870543"
+source = "git+https://codeberg.org/tomkoid/tidlers.git#1141f42270f650fd2488596c87fc2740e52d5222"
 dependencies = [
  "base64 0.22.1",
  "chrono",

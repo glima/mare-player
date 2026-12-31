@@ -302,7 +302,6 @@
 //! | [`AppModel::list_reports_scroll`]: a popup's list reports no scrolling until the popup is configured | libcosmic's CPU renderer panics when a popup is redrawn before its first configure (pop-os/libcosmic#1491) | A libcosmic with a fix is in use |
 //! | [`WheelVolume`](crate::state::WheelVolume): the duplicate of each wheel event is discarded | libcosmic's iced publishes one wheel notch over a `mouse_area` twice | One notch arrives once |
 //! | [`AppModel::rebuild_virtual_list_for`]: a view's rows are made anew on the way back | iced's virtual list keeps its rows' state across views of different row kinds, and panics on the mismatch | The list's state follows its content |
-//! | [`AudioQuality::tidlers_quality`](crate::config::AudioQuality::tidlers_quality): hi-res is asked for as tidlers' `HiResLossless` | tidlers' `HiRes` names a tier TIDAL retired | Never, likely: the two are different tiers |
 //! | [`perceptual_to_gst_volume`](crate::playback::perceptual_to_gst_volume): the volume is cubed | The sound servers show playbin's linear gain on a cubic scale | Never: it is a conversion, not a bug |
 //! | [`TidalAppClient::add_to_playlist`]: the playlist is read before it is added to | tidlers cannot ask TIDAL to skip duplicates | tidlers can |
 //!
