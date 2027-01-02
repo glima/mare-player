@@ -495,6 +495,33 @@ impl AppModel {
         if urls.is_empty() { Task::none() } else { self.load_images_for_urls(urls) }
     }
 
+    /// Show or hide the filter box of the history. Shown, it takes the
+    /// keyboard; hidden, what was typed in it is dropped and the whole
+    /// history is listed.
+    pub fn handle_toggle_history_filter(&mut self) -> Task<cosmic::Action<Message>> {
+        self.history_filter_visible = !self.history_filter_visible;
+        if self.history_filter_visible {
+            cosmic::widget::text_input::focus(cosmic::widget::Id::new("history-filter-input"))
+        } else {
+            self.history_filter_query.clear();
+            self.rebuild_history_track_list();
+            Task::none()
+        }
+    }
+
+    /// Show or hide the filter box of the favorite tracks, as
+    /// [`Self::handle_toggle_history_filter`] does the history's.
+    pub fn handle_toggle_favorite_tracks_filter(&mut self) -> Task<cosmic::Action<Message>> {
+        self.favorite_tracks_filter_visible = !self.favorite_tracks_filter_visible;
+        if self.favorite_tracks_filter_visible {
+            cosmic::widget::text_input::focus(cosmic::widget::Id::new("favorite-tracks-filter-input"))
+        } else {
+            self.favorite_tracks_filter_query.clear();
+            self.rebuild_favorites_track_list();
+            Task::none()
+        }
+    }
+
     /// Handle show followed artists (profiles) view
     pub fn handle_show_profiles(&mut self) -> Task<cosmic::Action<Message>> {
         self.clear_nav();

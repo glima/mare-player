@@ -1016,6 +1016,18 @@ impl AppModel {
         }
     }
 
+    /// Log what a probe of the feed's API brought back.
+    pub fn handle_feed_probe_result(&mut self, result: Result<String, String>) {
+        match &result {
+            Ok(json) => {
+                tracing::info!("=== FEED PROBE RESULT ===\n{}", json);
+            }
+            Err(e) => {
+                tracing::error!("Feed probe failed: {}", e);
+            }
+        }
+    }
+
     /// Handle loading feed
     pub fn handle_load_feed(&mut self) -> Task<cosmic::Action<Message>> {
         self.is_loading = true;

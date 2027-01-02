@@ -90,6 +90,33 @@ jobs:
       - name: Install the diagram checker's packages
         run: npm ci --prefix tools/mermaid-check --no-audit --no-fund
 
+      # And for the check of how tangled the functions are. The release of
+      # rust-code-analysis-cli on crates.io is from before async closures
+      # and can't parse them, so it is built from its repository, at one
+      # commit: from the archive of that commit, which leaves out the
+      # other projects the repository holds as submodules for its own
+      # tests. Built once for a commit, and kept.
+      - name: Restore rust-code-analysis-cli
+        id: complexity-tool
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/bin/rust-code-analysis-cli
+          key: rust-code-analysis-cli-${{ runner.os }}-50f61cd7b675beda39d006f40ef8d1cd5f53153b
+
+      - name: Build rust-code-analysis-cli
+        if: steps.complexity-tool.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          rev=50f61cd7b675beda39d006f40ef8d1cd5f53153b # the key above names it too
+          mkdir /tmp/rca
+          curl -sSfL "https://github.com/mozilla/rust-code-analysis/archive/${rev}.tar.gz" | tar xz -C /tmp/rca --strip-components 1
+          cargo install --path /tmp/rca/rust-code-analysis-cli --root "$HOME/.local"
+
+      # The check's own arithmetic: what a function comes to without what
+      # is inside it, and what the list of those over the ceiling may say.
+      - name: Check the complexity check
+        run: python3 -B -m unittest discover -s tools/complexity -p 'test_*.py'
+
       - name: Cache cargo registry and build artifacts
         # Without this the job compiles all ~870 crates on every push. The key
         # follows Cargo.lock, so dependencies are built once per lockfile

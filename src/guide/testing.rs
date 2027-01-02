@@ -143,6 +143,7 @@
 //! | `cargo fmt --check` | Code not formatted |
 //! | `cargo clippy -D warnings`, on the workspace with every feature and again as the standalone build | Any warning, dead code, an item without a doc comment, and in `src/` any `unwrap`, `expect`, `panic!` or indexing |
 //! | `cargo test --no-run --all-features` | A test that no longer compiles |
+//! | `just complexity` | A function or closure, in either crate, with a cyclomatic complexity over 20, measured by `rust-code-analysis-cli`; what is over it and let be is listed in `tools/complexity/exempt.toml`, with why |
 //! | `cargo machete` | A dependency nothing uses |
 //! | `cog check` | A commit since the last release that is not a Conventional Commit |
 //! | `just doc` | A rustdoc warning: most often a link in these pages to something renamed or removed |
@@ -155,6 +156,15 @@
 //!
 //! A tool that is not installed is skipped with a line saying so, which is
 //! right on a laptop. CI installs them all.
+//!
+//! A function's complexity is its own: a closure in it is measured for
+//! itself, and held to the same ceiling. The step says which functions
+//! are over it and let be, and fails on any other, and on an entry of
+//! the list that excuses nothing. `just complexity --list 11` lists
+//! everything at 11 or above. The release of `rust-code-analysis-cli` on
+//! crates.io is older than some of the Rust written here and can't parse
+//! it, which the step says rather than give numbers that would be wrong:
+//! it is built from its repository.
 //!
 //! Beside these, on GitHub: coverage is measured and sent to Codecov with
 //! the test results, CodeQL analyses the code and the workflows, and the

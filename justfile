@@ -100,7 +100,7 @@ build-vendored-standalone *args: vendor-extract
     cargo build --release --no-default-features --features wgpu --frozen --offline {{ args }}
     cp -f {{ cargo-target-dir / 'release' / name }} {{ cargo-target-dir / 'release' / standalone-name }}
 
-# Runs a formatting check, clippy check, unused import check, and security audit
+# Runs a formatting check, clippy check, complexity check, unused import check, and security audit
 check *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -116,6 +116,8 @@ check *args:
     # the library can otherwise break `tests/` without this recipe noticing.
     echo "Checking that tests compile..."
     cargo test --no-run --all-features
+    echo "Checking how tangled the functions are..."
+    just complexity
     echo "Checking for unused imports..."
     if command -v cargo >/dev/null 2>&1 && cargo --list | grep -q machete; then
         cargo machete || exit 1
@@ -284,6 +286,29 @@ doc-open: (doc '--open')
 # Check the links to sections (`page#section`) in the built documentation, which rustdoc does not
 doc-links:
     python3 tools/doc-links/check.py "{{ cargo-target-dir / 'doc' }}" cosmic_ext_applet_mare mare_video_window
+
+# Hold every function of both crates to a ceiling on its cyclomatic complexity (`--list N` also lists those at N or above)
+complexity *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! command -v rust-code-analysis-cli >/dev/null 2>&1; then
+        echo "rust-code-analysis-cli not found, skipping the complexity check (install with: cargo install --git https://github.com/mozilla/rust-code-analysis rust-code-analysis-cli)"
+        exit 0
+    fi
+    # What it can't parse it still puts a number to, and the number is
+    # wrong. Its release on crates.io (0.0.25, which a build from its
+    # repository also calls itself) takes an async closure for a mistake.
+    unread="$(rust-code-analysis-cli --find ERROR --paths src --paths mare-video-window/src)"
+    if [ -n "$unread" ]; then
+        printf '%s\n' "$unread"
+        echo "rust-code-analysis-cli could not parse what is above, so its numbers are not to be had: if it is the release from crates.io, build it from its repository instead" >&2
+        exit 1
+    fi
+    metrics="$(mktemp -d)"
+    trap 'rm -rf "$metrics"' EXIT
+    rust-code-analysis-cli --metrics --paths src --paths mare-video-window/src --output-format json --output "$metrics"
+    # The ceiling, and the functions that are let be: tools/complexity.
+    python3 -B tools/complexity/check.py {{ args }} "$metrics"
 
 # Parse the Mermaid diagrams in the doc comments, which rustdoc builds without reading
 mermaid-check:

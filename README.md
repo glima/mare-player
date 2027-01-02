@@ -338,7 +338,7 @@ A [justfile](./justfile) provides all common workflows:
 | `just run-debug` | Build and run applet (debug profile) |
 | `just run-standalone` | Build and run standalone (release) |
 | `just run-standalone-debug` | Build and run standalone (debug) |
-| `just check` | Formatting, clippy (both builds; every item documented), unused dependencies, commit messages, the docs with their links and diagrams, licences, security advisories, translations |
+| `just check` | Formatting, clippy (both builds; every item documented), complexity, unused dependencies, commit messages, the docs with their links and diagrams, licences, security advisories, translations |
 | `just test` | Run tests with cargo-nextest (falls back to cargo test) |
 | `just test-verbose` | Tests with immediate stdout/stderr output |
 | `just coverage` | HTML + LCOV coverage report via cargo-llvm-cov |
@@ -347,6 +347,7 @@ A [justfile](./justfile) provides all common workflows:
 | `just doc-open` | Build the docs and open them in the browser |
 | `just doc-links` | Check the links to sections in the built docs, which rustdoc doesn't |
 | `just mermaid-check` | Parse the diagrams in the doc comments (needs Node.js and `npm ci --prefix tools/mermaid-check`) |
+| `just complexity` | Hold every function to a ceiling on its cyclomatic complexity (needs `rust-code-analysis-cli`, built from its repository) |
 | `just npm-audit` | Look for security advisories against what the npm lockfiles name (needs `npm` and the network) |
 | `just site` | Assemble the website, with the docs under `doc/`, into `target/site` |
 | `just site-open` | Assemble the website, serve it locally and open it in the browser |

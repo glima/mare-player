@@ -557,6 +557,24 @@ fn user_profile(client: &TidalClient) -> UserProfile {
     }
 }
 
+/// What TIDAL gives for a name, without the space around it: `None` where
+/// it gives none, or one that is blank.
+fn said(name: Option<String>) -> Option<String> {
+    name.map(|name| name.trim().to_string()).filter(|name| !name.is_empty())
+}
+
+/// The address of a profile picture, from what TIDAL gives for one: the
+/// address itself, or the id of an image on its CDN.
+fn profile_picture_url(picture: String) -> Option<String> {
+    if picture.starts_with("http") {
+        Some(picture)
+    } else if !picture.is_empty() {
+        Some(tidal_cover_url(&picture))
+    } else {
+        None
+    }
+}
+
 impl TidalAppClient {
     // ── Credential extraction helpers ───────────────────────────────────
     //
@@ -2022,19 +2040,13 @@ impl TidalAppClient {
             let client = client_guard.as_ref().ok_or(TidalError::NotAuthenticated)?;
             match client.get_user_v1(user_id.to_string()).await {
                 Ok(v1) => {
-                    if let Some(f) = v1.first_name {
-                        let f = f.trim().to_string();
-                        if !f.is_empty() {
-                            info!("v1 firstName: {:?}", f);
-                            first_name = Some(f);
-                        }
+                    first_name = said(v1.first_name);
+                    if let Some(f) = &first_name {
+                        info!("v1 firstName: {:?}", f);
                     }
-                    if let Some(l) = v1.last_name {
-                        let l = l.trim().to_string();
-                        if !l.is_empty() {
-                            info!("v1 lastName: {:?}", l);
-                            last_name = Some(l);
-                        }
+                    last_name = said(v1.last_name);
+                    if let Some(l) = &last_name {
+                        info!("v1 lastName: {:?}", l);
                     }
                 }
                 Err(e) => debug!("get_user_v1 failed: {e:?}"),
@@ -2048,20 +2060,11 @@ impl TidalAppClient {
             let client = client_guard.as_ref().ok_or(TidalError::NotAuthenticated)?;
             match client.get_user_v2(user_id.to_string()).await {
                 Ok(v2) => {
-                    if let Some(name) = v2.name {
-                        let name = name.trim().to_string();
-                        if !name.is_empty() {
-                            info!("v2 profile name: {:?}", name);
-                            display_name = Some(name);
-                        }
+                    display_name = said(v2.name);
+                    if let Some(name) = &display_name {
+                        info!("v2 profile name: {:?}", name);
                     }
-                    if let Some(pic) = v2.picture {
-                        if pic.url.starts_with("http") {
-                            picture_url = Some(pic.url);
-                        } else if !pic.url.is_empty() {
-                            picture_url = Some(tidal_cover_url(&pic.url));
-                        }
-                    }
+                    picture_url = v2.picture.and_then(|pic| profile_picture_url(pic.url));
                 }
                 Err(e) => debug!("get_user_v2 failed: {e:?}"),
             }
@@ -2670,6 +2673,25 @@ impl TidalAppClient {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_name_is_what_tidal_gives_without_the_space_around_it_and_a_blank_one_is_none() {
+        use super::said;
+        assert_eq!(said(Some("  Gustavo ".to_string())).as_deref(), Some("Gustavo"));
+        assert_eq!(said(Some("   ".to_string())), None);
+        assert_eq!(said(Some(String::new())), None);
+        assert_eq!(said(None), None);
+    }
+
+    #[test]
+    fn a_profile_picture_is_an_address_or_the_id_of_an_image() {
+        use super::{profile_picture_url, tidal_cover_url};
+        let address = "https://example.invalid/me.jpg";
+        assert_eq!(profile_picture_url(address.to_string()).as_deref(), Some(address));
+        let id = "7e58f111-5b1a-492a-aaf1-88fb55ce8a44";
+        assert_eq!(profile_picture_url(id.to_string()), Some(tidal_cover_url(id)));
+        assert_eq!(profile_picture_url(String::new()), None);
+    }
+
     fn status_error(status: reqwest::StatusCode, body: &str) -> tidlers::error::TidalError {
         tidlers::error::TidalError::RequestClient(tidlers::requests::RequestClientError::StatusCode {
             status,

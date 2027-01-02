@@ -561,97 +561,7 @@ impl cosmic::Application for AppModel {
     /// - `handlers::playback` - Playback control (play, pause, seek, queue)
     /// - `handlers::misc` - Config, images, sharing, MPRIS
     fn update(&mut self, message: Self::Message) -> Task<cosmic::Action<Self::Message>> {
-        // Log all incoming messages for debugging
-        match &message {
-            // Skip logging for very frequent messages
-            Message::SubscriptionChannel
-            | Message::PlaybackTick
-            | Message::ClearError
-            | Message::MprisCommand(_)
-            | Message::PerformSearchDebounced(_)
-            | Message::SearchQueryChanged(_)
-            | Message::HistoryFilterChanged(_)
-            | Message::FavoriteTracksFilterChanged(_)
-            | Message::AdjustVolume(_)
-            | Message::VolumeScroll(_)
-            | Message::SetVolume(_)
-            | Message::VideoWindowEvent(_)
-            | Message::ArtistTopTracksLoaded(_)
-            | Message::ArtistAlbumsLoaded(_)
-            | Message::ArtistVideosLoaded(_)
-            | Message::ToggleVolumePopup
-            | Message::CloseVolumePopup
-            | Message::Surface(_) => {}
-            // Log image loads at trace level (too frequent, dumps huge byte arrays)
-            Message::LoadImage(_)
-            | Message::ImageLoaded(_, _, _, _)
-            | Message::ImageLoadFailed(_)
-            | Message::PlaylistThumbnailGenerated(_, _, _, _)
-            | Message::GeneratePlaylistThumbnails
-            | Message::ScreenshotCaptured(_) => {
-                tracing::trace!("update() received: {:?}", message);
-            }
-            // Log data loads at debug level
-            Message::PlaylistsLoaded(_)
-            | Message::AlbumsLoaded(_)
-            | Message::PlaylistTracksLoaded(_)
-            | Message::AlbumTracksLoaded(_)
-            | Message::AlbumInfoLoaded(_)
-            | Message::AlbumReviewLoaded(_)
-            | Message::ArtistInfoLoaded(_)
-            | Message::FavoriteTracksLoaded(_)
-            | Message::SearchComplete(_)
-            | Message::MoreSearchResultsLoaded(..)
-            | Message::MixesLoaded(_)
-            | Message::MixTracksLoaded(_)
-            | Message::TrackRadioLoaded(_, _, _)
-            | Message::TrackLyricsLoaded(_)
-            | Message::TrackCreditsLoaded(_)
-            | Message::TrackDetailArtistAlbumsLoaded(_)
-            | Message::TrackDetailRelatedArtistsLoaded(_)
-            | Message::TrackDetailRelatedAlbumsLoaded(_)
-            | Message::ProfilesLoaded(_)
-            | Message::FeedLoaded(_)
-            | Message::ExploreLoaded(_)
-            | Message::FollowArtistToggled(_) => {
-                tracing::debug!("update() received: {:?}", message);
-            }
-            // URL-resolution results carry a full Track plus a signed URL whose
-            // query string holds a short-lived auth token. Log a concise,
-            // token-free summary (Track + redacted PlaybackUrl Display) rather
-            // than dumping the raw Debug.
-            Message::PlaybackUrlReceived(_, res) => match res {
-                Ok((track, url)) => {
-                    tracing::info!("update() received: PlaybackUrlReceived(Ok({track}, {url}))")
-                }
-                Err(e) => tracing::info!("update() received: PlaybackUrlReceived(Err: {e})"),
-            },
-            Message::PreloadUrlReceived(res) => match res {
-                Ok((track, url)) => {
-                    tracing::info!("update() received: PreloadUrlReceived(Ok({track}, {url}))")
-                }
-                Err(e) => tracing::info!("update() received: PreloadUrlReceived(Err: {e})"),
-            },
-            Message::VideoUrlReceived(_, res) => match res {
-                Ok((track, _url)) => {
-                    tracing::info!("update() received: VideoUrlReceived(Ok({track}, HLS))")
-                }
-                Err(e) => tracing::info!("update() received: VideoUrlReceived(Err: {e})"),
-            },
-            // These carry the signed-in user's profile (name, email), which
-            // has no place in a log that ends up in bug reports.
-            Message::SessionRestored(res) => match res {
-                Ok(Some(_)) => tracing::info!("update() received: SessionRestored(Ok(restored))"),
-                Ok(None) => tracing::info!("update() received: SessionRestored(Ok(no session))"),
-                Err(e) => tracing::info!("update() received: SessionRestored(Err: {e})"),
-            },
-            Message::LoginComplete(res) => match res {
-                Ok(_) => tracing::info!("update() received: LoginComplete(Ok)"),
-                Err(e) => tracing::info!("update() received: LoginComplete(Err: {e})"),
-            },
-            // Log important messages at info level
-            msg => tracing::info!("update() received: {:?}", msg),
-        }
+        log_received(&message);
 
         // Dispatch to handler modules
         match message {
@@ -684,31 +594,13 @@ impl cosmic::Application for AppModel {
                 self.handle_show_stats_list(list);
                 Task::none()
             }
-            Message::ToggleHistoryFilter => {
-                self.history_filter_visible = !self.history_filter_visible;
-                if self.history_filter_visible {
-                    cosmic::widget::text_input::focus(cosmic::widget::Id::new("history-filter-input"))
-                } else {
-                    self.history_filter_query.clear();
-                    self.rebuild_history_track_list();
-                    Task::none()
-                }
-            }
+            Message::ToggleHistoryFilter => self.handle_toggle_history_filter(),
             Message::HistoryFilterChanged(query) => {
                 self.history_filter_query = query;
                 self.rebuild_history_track_list();
                 Task::none()
             }
-            Message::ToggleFavoriteTracksFilter => {
-                self.favorite_tracks_filter_visible = !self.favorite_tracks_filter_visible;
-                if self.favorite_tracks_filter_visible {
-                    cosmic::widget::text_input::focus(cosmic::widget::Id::new("favorite-tracks-filter-input"))
-                } else {
-                    self.favorite_tracks_filter_query.clear();
-                    self.rebuild_favorites_track_list();
-                    Task::none()
-                }
-            }
+            Message::ToggleFavoriteTracksFilter => self.handle_toggle_favorite_tracks_filter(),
             Message::FavoriteTracksFilterChanged(query) => {
                 self.favorite_tracks_filter_query = query;
                 self.rebuild_favorites_track_list();
@@ -875,33 +767,8 @@ impl cosmic::Application for AppModel {
                 self.handle_toggle_shuffle();
                 Task::none()
             }
-            Message::CyclePlaybackMode => {
-                use crate::tidal::mpris::LoopStatus;
-                // Cycle: Off → Shuffle → Repeat All → Repeat Track → Off
-                if !self.shuffle_enabled && self.loop_status == LoopStatus::None {
-                    // Off → Shuffle
-                    self.handle_toggle_shuffle();
-                } else if self.shuffle_enabled {
-                    // Shuffle → Repeat All (disable shuffle, enable playlist loop)
-                    self.handle_toggle_shuffle(); // turns shuffle off
-                    self.loop_status = LoopStatus::Playlist;
-                } else if self.loop_status == LoopStatus::Playlist {
-                    // Repeat All → Repeat Track
-                    self.loop_status = LoopStatus::Track;
-                } else {
-                    // Repeat Track → Off
-                    self.loop_status = LoopStatus::None;
-                }
-                self.update_mpris_state()
-            }
-            Message::SetLoopStatus(status) => {
-                if status != self.loop_status {
-                    self.loop_status = status;
-                    self.update_mpris_state()
-                } else {
-                    Task::none()
-                }
-            }
+            Message::CyclePlaybackMode => self.handle_cycle_playback_mode(),
+            Message::SetLoopStatus(status) => self.handle_set_loop_status(status),
             Message::PlaybackUrlReceived(version, result) => self.handle_playback_url_received(version, result),
             Message::VideoUrlReceived(version, result) => self.handle_video_url_received(version, result),
             Message::VideoInteraction => {
@@ -978,15 +845,11 @@ impl cosmic::Application for AppModel {
             // Adding to playlists
             Message::ShowAddToPlaylist(track) => self.handle_show_add_to_playlist(track),
             Message::NewPlaylistNameChanged(name) => {
-                if let Some(picker) = &mut self.add_to_playlist {
-                    picker.new_name = name;
-                }
+                self.handle_new_playlist_name_changed(name);
                 Task::none()
             }
             Message::NewPlaylistPublicChanged(public) => {
-                if let Some(picker) = &mut self.add_to_playlist {
-                    picker.new_public = public;
-                }
+                self.handle_new_playlist_public_changed(public);
                 Task::none()
             }
             Message::AddToPlaylist(uuid) => self.handle_add_to_playlist(uuid),
@@ -1008,53 +871,10 @@ impl cosmic::Application for AppModel {
             Message::MprisCommand(cmd) => self.handle_mpris_command(cmd),
 
             // Cache database finished opening at startup
-            Message::CacheDbReady(result) => {
-                match result {
-                    Ok(db) => {
-                        tracing::info!("cache database ready");
-                        self.image_cache.set_db(db.clone());
-                        self.cache_db = Some(db.clone());
-                        // Load the play history the database holds.
-                        return Task::perform(async move { crate::handlers::misc::load_play_history(&db).await }, |entries| {
-                            cosmic::Action::App(Message::PlayHistoryLoaded(entries))
-                        });
-                    }
-                    Err(e) => {
-                        // Surface the failure instead of silently losing data.
-                        // By far the most common cause is a stale second Maré
-                        // instance still holding turso's exclusive file lock
-                        // (e.g. after removing + re-adding the applet, which
-                        // doesn't reliably kill the old process).
-                        self.error_message = Some(if e.to_lowercase().contains("lock") {
-                            "Cache locked by another Maré instance — history & images won't be \
-                             saved. Close the duplicate applet and reopen."
-                                .to_string()
-                        } else {
-                            "Cache unavailable — history and images won't be saved this session.".to_string()
-                        });
-                    }
-                }
-                Task::none()
-            }
+            Message::CacheDbReady(result) => self.handle_cache_db_ready(result),
 
             // Persisted play history loaded from the cache database
-            Message::PlayHistoryLoaded(entries) => {
-                // Adopt the persisted history only if nothing has been recorded
-                // yet this session, so we never clobber an in-session play that
-                // happened during the brief window before the DB opened.
-                if self.play_history.is_empty() && !entries.is_empty() {
-                    self.play_history.set_entries(entries);
-                }
-                // The database is open now: what waited for it can be shown.
-                match self.view_state {
-                    crate::state::ViewState::History => {
-                        self.rebuild_history_track_list();
-                        Task::none()
-                    }
-                    crate::state::ViewState::Stats | crate::state::ViewState::StatsList(_) => self.load_stats(),
-                    _ => Task::none(),
-                }
-            }
+            Message::PlayHistoryLoaded(entries) => self.handle_play_history_loaded(entries),
             Message::StatsLoaded(rows) => {
                 self.handle_stats_loaded(rows);
                 self.load_track_genres()
@@ -1102,14 +922,7 @@ impl cosmic::Application for AppModel {
                 Task::none()
             }
             Message::FeedProbeResult(result) => {
-                match &result {
-                    Ok(json) => {
-                        tracing::info!("=== FEED PROBE RESULT ===\n{}", json);
-                    }
-                    Err(e) => {
-                        tracing::error!("Feed probe failed: {}", e);
-                    }
-                }
+                self.handle_feed_probe_result(result);
                 Task::none()
             }
 
@@ -1128,4 +941,113 @@ impl cosmic::Application for AppModel {
             None
         }
     }
+}
+
+/// Log a message as `update` receives it, at the level its kind
+/// is worth: not at all what comes many times a second, at trace what
+/// carries a picture, at debug what a request brought back, and at info
+/// the rest.
+fn log_received(message: &Message) {
+    if log_without_secrets(message) {
+        return;
+    }
+    match message {
+        // Skip logging for very frequent messages
+        Message::SubscriptionChannel
+        | Message::PlaybackTick
+        | Message::ClearError
+        | Message::MprisCommand(_)
+        | Message::PerformSearchDebounced(_)
+        | Message::SearchQueryChanged(_)
+        | Message::HistoryFilterChanged(_)
+        | Message::FavoriteTracksFilterChanged(_)
+        | Message::AdjustVolume(_)
+        | Message::VolumeScroll(_)
+        | Message::SetVolume(_)
+        | Message::VideoWindowEvent(_)
+        | Message::ArtistTopTracksLoaded(_)
+        | Message::ArtistAlbumsLoaded(_)
+        | Message::ArtistVideosLoaded(_)
+        | Message::ToggleVolumePopup
+        | Message::CloseVolumePopup
+        | Message::Surface(_) => {}
+        // Log image loads at trace level (too frequent, dumps huge byte arrays)
+        Message::LoadImage(_)
+        | Message::ImageLoaded(_, _, _, _)
+        | Message::ImageLoadFailed(_)
+        | Message::PlaylistThumbnailGenerated(_, _, _, _)
+        | Message::GeneratePlaylistThumbnails
+        | Message::ScreenshotCaptured(_) => {
+            tracing::trace!("update() received: {:?}", message);
+        }
+        // Log data loads at debug level
+        Message::PlaylistsLoaded(_)
+        | Message::AlbumsLoaded(_)
+        | Message::PlaylistTracksLoaded(_)
+        | Message::AlbumTracksLoaded(_)
+        | Message::AlbumInfoLoaded(_)
+        | Message::AlbumReviewLoaded(_)
+        | Message::ArtistInfoLoaded(_)
+        | Message::FavoriteTracksLoaded(_)
+        | Message::SearchComplete(_)
+        | Message::MoreSearchResultsLoaded(..)
+        | Message::MixesLoaded(_)
+        | Message::MixTracksLoaded(_)
+        | Message::TrackRadioLoaded(_, _, _)
+        | Message::TrackLyricsLoaded(_)
+        | Message::TrackCreditsLoaded(_)
+        | Message::TrackDetailArtistAlbumsLoaded(_)
+        | Message::TrackDetailRelatedArtistsLoaded(_)
+        | Message::TrackDetailRelatedAlbumsLoaded(_)
+        | Message::ProfilesLoaded(_)
+        | Message::FeedLoaded(_)
+        | Message::ExploreLoaded(_)
+        | Message::FollowArtistToggled(_) => {
+            tracing::debug!("update() received: {:?}", message);
+        }
+        // Log important messages at info level
+        msg => tracing::info!("update() received: {:?}", msg),
+    }
+}
+
+/// Log the messages that are not to be logged whole, and say whether
+/// `message` is one of them.
+fn log_without_secrets(message: &Message) -> bool {
+    match message {
+        // URL-resolution results carry a full Track plus a signed URL whose
+        // query string holds a short-lived auth token. Log a concise,
+        // token-free summary (Track + redacted PlaybackUrl Display) rather
+        // than dumping the raw Debug.
+        Message::PlaybackUrlReceived(_, res) => match res {
+            Ok((track, url)) => {
+                tracing::info!("update() received: PlaybackUrlReceived(Ok({track}, {url}))")
+            }
+            Err(e) => tracing::info!("update() received: PlaybackUrlReceived(Err: {e})"),
+        },
+        Message::PreloadUrlReceived(res) => match res {
+            Ok((track, url)) => {
+                tracing::info!("update() received: PreloadUrlReceived(Ok({track}, {url}))")
+            }
+            Err(e) => tracing::info!("update() received: PreloadUrlReceived(Err: {e})"),
+        },
+        Message::VideoUrlReceived(_, res) => match res {
+            Ok((track, _url)) => {
+                tracing::info!("update() received: VideoUrlReceived(Ok({track}, HLS))")
+            }
+            Err(e) => tracing::info!("update() received: VideoUrlReceived(Err: {e})"),
+        },
+        // These carry the signed-in user's profile (name, email), which
+        // has no place in a log that ends up in bug reports.
+        Message::SessionRestored(res) => match res {
+            Ok(Some(_)) => tracing::info!("update() received: SessionRestored(Ok(restored))"),
+            Ok(None) => tracing::info!("update() received: SessionRestored(Ok(no session))"),
+            Err(e) => tracing::info!("update() received: SessionRestored(Err: {e})"),
+        },
+        Message::LoginComplete(res) => match res {
+            Ok(_) => tracing::info!("update() received: LoginComplete(Ok)"),
+            Err(e) => tracing::info!("update() received: LoginComplete(Err: {e})"),
+        },
+        _ => return false,
+    }
+    true
 }

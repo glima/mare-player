@@ -58,6 +58,20 @@ impl AppModel {
         ])
     }
 
+    /// The name typed for a new playlist, kept while the picker is open.
+    pub fn handle_new_playlist_name_changed(&mut self, name: String) {
+        if let Some(picker) = &mut self.add_to_playlist {
+            picker.new_name = name;
+        }
+    }
+
+    /// Whether a new playlist is to be public, kept while the picker is open.
+    pub fn handle_new_playlist_public_changed(&mut self, public: bool) {
+        if let Some(picker) = &mut self.add_to_playlist {
+            picker.new_public = public;
+        }
+    }
+
     /// Add the picker's item to the playlist `uuid` and close the picker.
     pub fn handle_add_to_playlist(&mut self, uuid: String) -> Task<cosmic::Action<Message>> {
         let Some(picker) = self.add_to_playlist.take() else {

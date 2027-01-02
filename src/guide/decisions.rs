@@ -73,6 +73,7 @@
 //! | The badge shows what TIDAL served | [`StreamQuality`](crate::tidal::models::StreamQuality) |
 //! | Only an explicit "unavailable" moves the queue on | [`classify_playback_error`](crate::tidal::client::classify_playback_error), [`AppModel::handle_playback_failure`] |
 //! | No `unwrap`, `expect`, `panic!` or indexing in `src/` | `[lints.clippy]` in `Cargo.toml`, denied |
+//! | No function more tangled than a cyclomatic complexity of 20, but for the match over every message and the one over every view | `just complexity`, with what it lets be, and why, in `tools/complexity/exempt.toml` |
 //! | Every string in every language | `just i18n-check` |
 //! | Every item has a doc comment, private ones included | `missing_docs` and `clippy::missing_docs_in_private_items`, in both crates' `Cargo.toml` |
 //! | Dependencies are GPL-3.0-compatible | `deny.toml`, `cargo deny` |

@@ -1,0 +1,26 @@
+# The functions `just complexity` does not hold to its ceiling (a cyclomatic
+# complexity of 20), each with why. `check.py`, beside this file, reads it.
+#
+# An entry names a function by the file it is in and by what the check calls
+# it: the function's name after those of what it is inside of, with
+# `{closure}` for a closure.
+#
+# An entry whose function is gone, or is within the ceiling, fails the check:
+# the list is only of what is so.
+
+[[exempt]]
+path = "src/app.rs"
+name = "AppModel::update"
+why = """\
+The one match over every message there is, an arm each and no arm that \
+decides anything: what takes deciding is in a handler of its own. It has no \
+arm for the rest, so a message without a handler does not compile, which \
+taking it apart would give up."""
+
+[[exempt]]
+path = "src/views/popup.rs"
+name = "AppModel::view_page_content"
+why = """\
+The one match over every view there is, an arm each and a view in each. It \
+has no arm for the rest, so a view state without a view does not compile, \
+which taking it apart would give up."""

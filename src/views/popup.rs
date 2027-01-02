@@ -111,6 +111,23 @@ fn banner<'a>(
         .into()
 }
 
+/// The line under the artist in the now-playing bar: the album and what is
+/// played from ("Album • Playlist"), once where the two are the same, and
+/// the one there is where the other is missing.
+fn now_playing_context_line(np: &crate::tidal::player::NowPlaying) -> String {
+    let album = np.album.as_deref().unwrap_or("");
+    let playlist = np.playlist_name.as_deref().unwrap_or("");
+    match (album.is_empty(), playlist.is_empty(), album == playlist) {
+        // Both present but same (e.g., playing from album context)
+        (false, false, true) => album.to_string(),
+        // Both present and different (e.g., track from album in a playlist)
+        (false, false, false) => format!("{} • {}", album, playlist),
+        (false, true, _) => album.to_string(),
+        (true, false, _) => playlist.to_string(),
+        (true, true, _) => String::new(),
+    }
+}
+
 /// Font size for the two-line stream-quality badge above the spectrum. Smaller
 /// than the context line so it reads as an annotation rather than metadata.
 const QUALITY_BADGE_SIZE: u16 = 9;
@@ -386,37 +403,42 @@ impl AppModel {
 
     /// Render the now-playing bar shown at the bottom of the popup.
     fn view_now_playing_bar(&self, np: &crate::tidal::player::NowPlaying) -> Element<'_, Message> {
-        let play_pause_icon = if self.playback_state == PlaybackState::Playing {
-            "media-playback-pause-symbolic"
-        } else {
-            "media-playback-start-symbolic"
-        };
-
-        let progress = if np.duration > 0.0 { (self.playback_position / np.duration * 100.0) as u8 } else { 0 };
-
-        // Check if current track is favorited
-        let is_favorite = self.favorite_track_ids.contains(&np.track_id);
-
-        // Get the current track from the queue for the favorite toggle
+        // The current track from the queue: what the lines of the bar open,
+        // and what its buttons act on.
         let current_track = self.playback_queue.get(self.playback_queue_index).cloned();
-        let track_for_share_prompt = current_track.clone();
 
-        // Build context line: "Album • Playlist" or just one if the other is missing
-        // Avoid duplication when album name equals playlist/context name
-        let context_line = {
-            let album = np.album.as_deref().unwrap_or("");
-            let playlist = np.playlist_name.as_deref().unwrap_or("");
-            match (album.is_empty(), playlist.is_empty(), album == playlist) {
-                // Both present but same (e.g., playing from album context)
-                (false, false, true) => album.to_string(),
-                // Both present and different (e.g., track from album in a playlist)
-                (false, false, false) => format!("{} • {}", album, playlist),
-                (false, true, _) => album.to_string(),
-                (true, false, _) => playlist.to_string(),
-                (true, true, _) => String::new(),
-            }
-        };
+        let info_row = self.now_playing_info_row(np, current_track.as_ref());
 
+        // Center the buttons row
+        let centered_buttons = container(self.now_playing_buttons(np, current_track)).center_x(Length::Fill);
+
+        let progress_row = self.now_playing_progress_row(np);
+
+        // Video mode: replace the compact bar with a full-area theater whose
+        // overlay (track info + controls) auto-hides. When the video is popped
+        // out into its own window, `video_player` is None so this falls through
+        // to the audio-style bar instead.
+        if let Some(video) = &self.video_player
+            && self.video_window.is_none()
+        {
+            let controls = widget::Column::new().push(centered_buttons).push(progress_row).spacing(6).width(Length::Fill).into();
+            return self.video_theater(video, info_row, controls);
+        }
+
+        let bar_col =
+            widget::Column::new().push(info_row).push(centered_buttons).push(progress_row).spacing(6).width(Length::Fill);
+
+        container(bar_col).padding(8).class(cosmic::theme::Container::Card).into()
+    }
+
+    /// The row of the now-playing bar that says what is playing: the
+    /// cover, the track's lines, and the spectrum under the stream's
+    /// quality.
+    fn now_playing_info_row(
+        &self,
+        np: &crate::tidal::player::NowPlaying,
+        current_track: Option<&crate::tidal::models::Track>,
+    ) -> Element<'_, Message> {
         // Album art for now playing bar
         let now_playing_art: Element<'_, Message> = if let Some(url) = &np.cover_url {
             if let Some(handle) = self.loaded_images.get(url) {
@@ -428,64 +450,7 @@ impl AppModel {
             widget::icon::from_name("media-optical-symbolic").size(NOW_PLAYING_ART_SIZE).into()
         };
 
-        // Artist name — clickable if we have an artist_id from the current track
-        let artist_name = np.artist.clone();
-        let artist_element: Element<'_, Message> =
-            if let Some(artist_id) = current_track.as_ref().and_then(|t| t.artist_id.clone()) {
-                button::custom(crate::views::components::fading_text(text(artist_name).size(14).wrapping(Wrapping::None)))
-                    .on_press(Message::ShowArtistDetail(artist_id))
-                    .width(Length::Shrink)
-                    .padding(0)
-                    .class(cosmic::theme::Button::MenuItem)
-                    .into()
-            } else {
-                crate::views::components::fading_text(text(artist_name).size(14).wrapping(Wrapping::None))
-            };
-
-        // Context line (album • playlist) — album part is clickable if we have album_id
-        let context_element: Option<Element<'_, Message>> = if context_line.is_empty() {
-            None
-        } else if let Some(album_id) = current_track.as_ref().and_then(|t| t.album_id.clone()) {
-            // Make the whole context line clickable, navigating to the album
-            Some(
-                button::custom(crate::views::components::fading_text(
-                    text(context_line.clone()).size(12).wrapping(Wrapping::None),
-                ))
-                .on_press(Message::ShowAlbumDetailById(album_id))
-                .width(Length::Shrink)
-                .padding(0)
-                .class(cosmic::theme::Button::MenuItem)
-                .into(),
-            )
-        } else {
-            Some(crate::views::components::fading_text(text(context_line).size(12).wrapping(Wrapping::None)))
-        };
-
-        // Track title — clickable to navigate to the track detail (recommendations) view
-        let track_for_detail = self.playback_queue.get(self.playback_queue_index).cloned();
-        let title_element: Element<'_, Message> = if let Some(track) = track_for_detail {
-            button::custom(crate::views::components::fading_text(text(np.title.clone()).size(16).wrapping(Wrapping::None)))
-                .on_press(Message::ShowTrackDetail(track))
-                .width(Length::Shrink)
-                .padding(0)
-                .class(cosmic::theme::Button::MenuItem)
-                .into()
-        } else {
-            crate::views::components::fading_text(text(np.title.clone()).size(16).wrapping(Wrapping::None))
-        };
-
-        // Track info text — each clickable line fades *inside* its button (so the
-        // button's own text colour is what the alpha-ramp fades), keeping the
-        // hover highlight. See `fading_text`.
-        let track_info_col = widget::Column::new()
-            .push(title_element)
-            .push(artist_element)
-            .push_maybe(context_element)
-            .spacing(3)
-            .align_x(Alignment::Start)
-            .width(Length::Fill);
-
-        let track_info: Element<'_, Message> = track_info_col.into();
+        let track_info = self.now_playing_track_info(np, current_track);
 
         // Stream-quality badge, stacked above the spectrum and split across two
         // lines — tier, then bit depth and rate — so neither line is wide enough
@@ -512,7 +477,7 @@ impl AppModel {
         // visualizer (the video pipeline taps its audio into the same analyzer)
         // — this same row, with its clickable title/artist/context, is overlaid
         // as the auto-hiding HUD. The audio bar uses the identical layout.
-        let info_row: Element<'_, Message> = if self.video_player.is_some() {
+        if self.video_player.is_some() {
             widget::Row::new()
                 .push(now_playing_art)
                 .push(track_info)
@@ -529,9 +494,91 @@ impl AppModel {
                 .spacing(8)
                 .align_y(Alignment::Center)
                 .into()
+        }
+    }
+
+    /// The lines of the now-playing bar: the title, which opens the
+    /// track's page; the artist, which opens the artist's; and the album
+    /// and what is played from, which open the album.
+    fn now_playing_track_info(
+        &self,
+        np: &crate::tidal::player::NowPlaying,
+        current_track: Option<&crate::tidal::models::Track>,
+    ) -> Element<'_, Message> {
+        let context_line = now_playing_context_line(np);
+
+        // Artist name — clickable if we have an artist_id from the current track
+        let artist_name = np.artist.clone();
+        let artist_element: Element<'_, Message> = if let Some(artist_id) = current_track.and_then(|t| t.artist_id.clone()) {
+            button::custom(crate::views::components::fading_text(text(artist_name).size(14).wrapping(Wrapping::None)))
+                .on_press(Message::ShowArtistDetail(artist_id))
+                .width(Length::Shrink)
+                .padding(0)
+                .class(cosmic::theme::Button::MenuItem)
+                .into()
+        } else {
+            crate::views::components::fading_text(text(artist_name).size(14).wrapping(Wrapping::None))
         };
 
-        // Buttons row below - centered
+        // Context line (album • playlist) — album part is clickable if we have album_id
+        let context_element: Option<Element<'_, Message>> = if context_line.is_empty() {
+            None
+        } else if let Some(album_id) = current_track.and_then(|t| t.album_id.clone()) {
+            // Make the whole context line clickable, navigating to the album
+            Some(
+                button::custom(crate::views::components::fading_text(
+                    text(context_line.clone()).size(12).wrapping(Wrapping::None),
+                ))
+                .on_press(Message::ShowAlbumDetailById(album_id))
+                .width(Length::Shrink)
+                .padding(0)
+                .class(cosmic::theme::Button::MenuItem)
+                .into(),
+            )
+        } else {
+            Some(crate::views::components::fading_text(text(context_line).size(12).wrapping(Wrapping::None)))
+        };
+
+        // Track title — clickable to navigate to the track detail (recommendations) view
+        let title_element: Element<'_, Message> = if let Some(track) = current_track.cloned() {
+            button::custom(crate::views::components::fading_text(text(np.title.clone()).size(16).wrapping(Wrapping::None)))
+                .on_press(Message::ShowTrackDetail(track))
+                .width(Length::Shrink)
+                .padding(0)
+                .class(cosmic::theme::Button::MenuItem)
+                .into()
+        } else {
+            crate::views::components::fading_text(text(np.title.clone()).size(16).wrapping(Wrapping::None))
+        };
+
+        // Track info text — each clickable line fades *inside* its button (so the
+        // button's own text colour is what the alpha-ramp fades), keeping the
+        // hover highlight. See `fading_text`.
+        let track_info_col = widget::Column::new()
+            .push(title_element)
+            .push(artist_element)
+            .push_maybe(context_element)
+            .spacing(3)
+            .align_x(Alignment::Start)
+            .width(Length::Fill);
+        track_info_col.into()
+    }
+
+    /// The buttons of the now-playing bar, in a row.
+    fn now_playing_buttons(
+        &self,
+        np: &crate::tidal::player::NowPlaying,
+        current_track: Option<crate::tidal::models::Track>,
+    ) -> Element<'_, Message> {
+        let play_pause_icon = if self.playback_state == PlaybackState::Playing {
+            "media-playback-pause-symbolic"
+        } else {
+            "media-playback-start-symbolic"
+        };
+
+        // Check if current track is favorited
+        let is_favorite = self.favorite_track_ids.contains(&np.track_id);
+
         let buttons_row = widget::Row::new()
             .push_maybe({
                 // Videos can't be favorited (TIDAL's track-favorites endpoint
@@ -569,24 +616,7 @@ impl AppModel {
                     .on_press(Message::NextTrack)
                     .padding(4),
             )
-            .push({
-                let (mode_icon, tip) = if self.shuffle_enabled {
-                    ("media-playlist-shuffle-symbolic", fl!("tooltip-mode-shuffle"))
-                } else {
-                    match self.loop_status {
-                        crate::tidal::mpris::LoopStatus::None => {
-                            ("media-playlist-consecutive-symbolic", fl!("tooltip-mode-normal"))
-                        }
-                        crate::tidal::mpris::LoopStatus::Playlist => {
-                            ("media-playlist-repeat-symbolic", fl!("tooltip-mode-repeat-all"))
-                        }
-                        crate::tidal::mpris::LoopStatus::Track => {
-                            ("media-playlist-repeat-song-symbolic", fl!("tooltip-mode-repeat-track"))
-                        }
-                    }
-                };
-                button::icon(widget::icon::from_name(mode_icon)).tooltip(tip).on_press(Message::CyclePlaybackMode).padding(4)
-            })
+            .push(self.playback_mode_button())
             .push(
                 button::icon(widget::icon::from_name("media-playback-stop-symbolic"))
                     .tooltip(fl!("tooltip-stop"))
@@ -599,71 +629,93 @@ impl AppModel {
             .push({
                 let btn =
                     button::icon(widget::icon::from_name("emblem-shared-symbolic")).tooltip(fl!("tooltip-share")).padding(4);
-                if let Some(track) = track_for_share_prompt { btn.on_press(Message::ShowSharePrompt(track)) } else { btn }
+                if let Some(track) = current_track { btn.on_press(Message::ShowSharePrompt(track)) } else { btn }
             })
             .push_maybe(self.pop_out_video_button());
 
         // In standalone mode, append a volume button with a popover slider.
         // Panel-applet mode uses scroll wheel on the panel icon instead.
         #[cfg(not(feature = "panel-applet"))]
-        let buttons_row = {
-            let volume_icon_name = if self.volume_level <= 0.0 {
-                "audio-volume-muted-symbolic"
-            } else if self.volume_level < 0.34 {
-                "audio-volume-low-symbolic"
-            } else if self.volume_level < 0.67 {
-                "audio-volume-medium-symbolic"
-            } else {
-                "audio-volume-high-symbolic"
-            };
+        let buttons_row = buttons_row.push(self.now_playing_volume_button());
 
-            let vol_btn = button::icon(widget::icon::from_name(volume_icon_name))
-                .tooltip(fl!("tooltip-volume", percent = format!("{}", (self.volume_level * 100.0).round() as u8)))
-                .on_press(Message::ToggleVolumePopup)
-                .padding(4);
+        buttons_row.spacing(8).align_y(Alignment::Center).into()
+    }
 
-            let vol_element: Element<'_, Message> = if self.show_volume_popup {
-                // Build a true vertical slider inside a styled card container.
-                // `vertical_slider` renders bottom-to-top (min at bottom, max
-                // at top) which is the natural orientation for a volume knob.
-                let vol_pct_label = text(format!("{}%", (self.volume_level * 100.0).round() as u8)).size(11);
+    /// The button that goes to the next playback mode, with the icon of
+    /// the one playback is in.
+    fn playback_mode_button(&self) -> Element<'_, Message> {
+        let (mode_icon, tip) = if self.shuffle_enabled {
+            ("media-playlist-shuffle-symbolic", fl!("tooltip-mode-shuffle"))
+        } else {
+            match self.loop_status {
+                crate::tidal::mpris::LoopStatus::None => ("media-playlist-consecutive-symbolic", fl!("tooltip-mode-normal")),
+                crate::tidal::mpris::LoopStatus::Playlist => ("media-playlist-repeat-symbolic", fl!("tooltip-mode-repeat-all")),
+                crate::tidal::mpris::LoopStatus::Track => {
+                    ("media-playlist-repeat-song-symbolic", fl!("tooltip-mode-repeat-track"))
+                }
+            }
+        };
+        button::icon(widget::icon::from_name(mode_icon)).tooltip(tip).on_press(Message::CyclePlaybackMode).padding(4).into()
+    }
 
-                let vol_slider = vertical_slider(0.0..=1.0, self.volume_level, Message::SetVolume)
-                    .step(0.01)
-                    .width(20)
-                    .height(Length::Fixed(120.0));
-
-                let popup_content = container(
-                    widget::Column::new()
-                        .push(vol_pct_label)
-                        .push(vol_slider)
-                        .push(widget::icon::from_name(volume_icon_name).size(16))
-                        .spacing(6)
-                        .align_x(Alignment::Center),
-                )
-                .padding(8)
-                .class(cosmic::theme::Container::Card);
-
-                popover(vol_btn)
-                    .popup(popup_content)
-                    .position(Position::Point(cosmic::iced::Point::new(0.0, -180.0)))
-                    .on_close(Message::CloseVolumePopup)
-                    .into()
-            } else {
-                vol_btn.into()
-            };
-
-            // Wrap the volume icon in a mouse_area so the user can scroll
-            // to adjust volume without needing to open the popover first.
-            let vol_element: Element<'_, Message> = widget::mouse_area(vol_element).on_scroll(Message::VolumeScroll).into();
-
-            buttons_row.push(vol_element)
+    /// The volume button of the standalone window, with the slider that
+    /// opens over it.
+    #[cfg(not(feature = "panel-applet"))]
+    fn now_playing_volume_button(&self) -> Element<'_, Message> {
+        let volume_icon_name = if self.volume_level <= 0.0 {
+            "audio-volume-muted-symbolic"
+        } else if self.volume_level < 0.34 {
+            "audio-volume-low-symbolic"
+        } else if self.volume_level < 0.67 {
+            "audio-volume-medium-symbolic"
+        } else {
+            "audio-volume-high-symbolic"
         };
 
-        let buttons_row = buttons_row.spacing(8).align_y(Alignment::Center);
+        let vol_btn = button::icon(widget::icon::from_name(volume_icon_name))
+            .tooltip(fl!("tooltip-volume", percent = format!("{}", (self.volume_level * 100.0).round() as u8)))
+            .on_press(Message::ToggleVolumePopup)
+            .padding(4);
 
-        // Center the buttons row
-        let centered_buttons = container(buttons_row).center_x(Length::Fill);
+        let vol_element: Element<'_, Message> = if self.show_volume_popup {
+            // Build a true vertical slider inside a styled card container.
+            // `vertical_slider` renders bottom-to-top (min at bottom, max
+            // at top) which is the natural orientation for a volume knob.
+            let vol_pct_label = text(format!("{}%", (self.volume_level * 100.0).round() as u8)).size(11);
+
+            let vol_slider = vertical_slider(0.0..=1.0, self.volume_level, Message::SetVolume)
+                .step(0.01)
+                .width(20)
+                .height(Length::Fixed(120.0));
+
+            let popup_content = container(
+                widget::Column::new()
+                    .push(vol_pct_label)
+                    .push(vol_slider)
+                    .push(widget::icon::from_name(volume_icon_name).size(16))
+                    .spacing(6)
+                    .align_x(Alignment::Center),
+            )
+            .padding(8)
+            .class(cosmic::theme::Container::Card);
+
+            popover(vol_btn)
+                .popup(popup_content)
+                .position(Position::Point(cosmic::iced::Point::new(0.0, -180.0)))
+                .on_close(Message::CloseVolumePopup)
+                .into()
+        } else {
+            vol_btn.into()
+        };
+
+        // Wrap the volume icon in a mouse_area so the user can scroll
+        // to adjust volume without needing to open the popover first.
+        widget::mouse_area(vol_element).on_scroll(Message::VolumeScroll).into()
+    }
+
+    /// The seek slider, between the time played and the time left.
+    fn now_playing_progress_row(&self, np: &crate::tidal::player::NowPlaying) -> Element<'_, Message> {
+        let progress = if np.duration > 0.0 { (self.playback_position / np.duration * 100.0) as u8 } else { 0 };
 
         // Elapsed and remaining time labels flanking the seek slider
         let elapsed = format_seconds(self.playback_position);
@@ -682,28 +734,31 @@ impl AppModel {
             .push(text(remaining).size(10))
             .spacing(6)
             .align_y(Alignment::Center);
-
-        // Video mode: replace the compact bar with a full-area theater whose
-        // overlay (track info + controls) auto-hides. When the video is popped
-        // out into its own window, `video_player` is None so this falls through
-        // to the audio-style bar instead.
-        if let Some(video) = &self.video_player
-            && self.video_window.is_none()
-        {
-            let controls = widget::Column::new().push(centered_buttons).push(progress_row).spacing(6).width(Length::Fill).into();
-            return self.video_theater(video, info_row, controls);
-        }
-
-        let bar_col =
-            widget::Column::new().push(info_row).push(centered_buttons).push(progress_row).spacing(6).width(Length::Fill);
-
-        container(bar_col).padding(8).class(cosmic::theme::Container::Card).into()
+        progress_row.into()
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::concise_error;
+    use super::{concise_error, now_playing_context_line};
+    use crate::tidal::player::NowPlaying;
+
+    #[test]
+    fn the_context_line_says_the_album_and_what_is_played_from_and_neither_twice() {
+        let says = |album: Option<&str>, playlist: Option<&str>| {
+            now_playing_context_line(&NowPlaying {
+                album: album.map(str::to_string),
+                playlist_name: playlist.map(str::to_string),
+                ..NowPlaying::default()
+            })
+        };
+        assert_eq!(says(Some("Blue"), Some("Road trip")), "Blue • Road trip");
+        assert_eq!(says(Some("Blue"), Some("Blue")), "Blue", "played from its album");
+        assert_eq!(says(Some("Blue"), None), "Blue");
+        assert_eq!(says(None, Some("Road trip")), "Road trip");
+        assert_eq!(says(Some(""), Some("Road trip")), "Road trip", "a blank album is no album");
+        assert_eq!(says(None, None), "");
+    }
 
     #[test]
     fn short_single_line_is_unchanged() {

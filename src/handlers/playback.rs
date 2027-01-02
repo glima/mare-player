@@ -333,6 +333,36 @@ impl AppModel {
         }
     }
 
+    /// Go to the next playback mode: off, shuffle, repeat all, repeat
+    /// track, and off again.
+    pub fn handle_cycle_playback_mode(&mut self) -> Task<cosmic::Action<Message>> {
+        if !self.shuffle_enabled && self.loop_status == LoopStatus::None {
+            // Off → Shuffle
+            self.handle_toggle_shuffle();
+        } else if self.shuffle_enabled {
+            // Shuffle → Repeat All (disable shuffle, enable playlist loop)
+            self.handle_toggle_shuffle(); // turns shuffle off
+            self.loop_status = LoopStatus::Playlist;
+        } else if self.loop_status == LoopStatus::Playlist {
+            // Repeat All → Repeat Track
+            self.loop_status = LoopStatus::Track;
+        } else {
+            // Repeat Track → Off
+            self.loop_status = LoopStatus::None;
+        }
+        self.update_mpris_state()
+    }
+
+    /// Set the repeat mode to `status`, and tell MPRIS if that changes it.
+    pub fn handle_set_loop_status(&mut self, status: LoopStatus) -> Task<cosmic::Action<Message>> {
+        if status != self.loop_status {
+            self.loop_status = status;
+            self.update_mpris_state()
+        } else {
+            Task::none()
+        }
+    }
+
     /// Handle playback URL received
     pub fn handle_playback_url_received(
         &mut self,
@@ -680,24 +710,7 @@ impl AppModel {
     pub fn handle_toggle_play_pause(&mut self) -> Task<cosmic::Action<Message>> {
         // Popped-out video: drive the child over its stdin pipe.
         if self.video_window.is_some() {
-            let new_state = match self.playback_state {
-                PlaybackState::Playing => PlaybackState::Paused,
-                PlaybackState::Paused => PlaybackState::Playing,
-                other => other,
-            };
-            if let Some(child) = self.video_window.as_mut() {
-                match new_state {
-                    PlaybackState::Paused => {
-                        let _ = child.send("pause");
-                    }
-                    PlaybackState::Playing => {
-                        let _ = child.send("resume");
-                    }
-                    _ => {}
-                }
-            }
-            self.playback_state = new_state;
-            return self.update_mpris_state();
+            return self.toggle_video_window_playback();
         }
 
         // Video path: drive the GStreamer pipeline directly.
@@ -748,6 +761,29 @@ impl AppModel {
         }
 
         Task::none()
+    }
+
+    /// Pause or resume the video that plays in its own window, by telling
+    /// the window to.
+    fn toggle_video_window_playback(&mut self) -> Task<cosmic::Action<Message>> {
+        let new_state = match self.playback_state {
+            PlaybackState::Playing => PlaybackState::Paused,
+            PlaybackState::Paused => PlaybackState::Playing,
+            other => other,
+        };
+        if let Some(child) = self.video_window.as_mut() {
+            match new_state {
+                PlaybackState::Paused => {
+                    let _ = child.send("pause");
+                }
+                PlaybackState::Playing => {
+                    let _ = child.send("resume");
+                }
+                _ => {}
+            }
+        }
+        self.playback_state = new_state;
+        self.update_mpris_state()
     }
 
     /// Handle stop playback
@@ -947,156 +983,160 @@ impl AppModel {
     /// `SharedSpectrumAnalyzer` and drives its own redraws via
     /// `shell.request_redraw()`.
     pub fn handle_playback_tick(&mut self) -> Task<cosmic::Action<Message>> {
-        // Video path: position comes from the GStreamer pipeline, and we
-        // advance on EOS, as the audio path below does.
         if self.video_player.is_some() {
-            if self.playback_state == PlaybackState::Playing
-                && let Some(video) = &self.video_player
-                && let Some(pos) = video.position_secs()
-            {
-                // After a pop-in we hold the slider at the resume target until
-                // the deferred seek lands (the pipeline reports ~0 until then),
-                // with a timeout fallback so a failed seek can't freeze it.
-                match self.video_resume_target {
-                    Some((target, since)) if pos + 1.0 < target && since.elapsed() < Duration::from_secs(6) => {
-                        self.playback_position = target;
-                    }
-                    Some(_) => {
-                        self.video_resume_target = None;
-                        self.playback_position = pos;
-                    }
-                    None => {
-                        self.playback_position = pos;
-                    }
-                }
-            }
-            let ended = self.video_player.as_ref().is_some_and(|v| v.is_eos() || v.poll());
-            if ended {
-                self.stop_video();
-                match self.loop_status {
-                    LoopStatus::Track => {
-                        return self.play_track_at_index(self.playback_queue_index);
-                    }
-                    _ => {
-                        let next_index = self.playback_queue_index + 1;
-                        if next_index < self.playback_queue.len() {
-                            return Task::done(cosmic::Action::App(Message::NextTrack));
-                        } else if self.loop_status == LoopStatus::Playlist {
-                            self.playback_queue_index = 0;
-                            return self.play_track_at_index(0);
-                        } else {
-                            // Video playlist ended: stop and close the pop-out
-                            // window if it's open.
-                            self.playback_state = PlaybackState::Stopped;
-                            self.now_playing = None;
-                            self.visualizer_state.set_active(false);
-                            self.close_video_window_if_open();
-                            return Task::none();
-                        }
-                    }
-                }
-            }
-            // Volume-bar auto-hide (mirrors the audio tail).
-            if let Some(shown_at) = self.volume_bar_shown_at
-                && shown_at.elapsed() > Duration::from_millis(1000)
-            {
-                self.show_volume_bar = false;
-                self.volume_bar_shown_at = None;
-            }
-            return Task::none();
+            return self.tick_video();
         }
-
-        // GStreamer audio path: position comes from the pipeline, and we
-        // advance on EOS.
         if self.media_player.is_some() {
-            // Drain the bus first so EOS/errors/transitions are observed.
-            let errored = self.media_player.as_ref().is_some_and(|mp| mp.poll());
-            let eos = self.media_player.as_ref().is_some_and(|mp| mp.is_eos());
-            let ended = errored || eos;
-
-            // Gapless transition: a staged next track started playing without
-            // a pipeline rebuild. Advance the queue + metadata to match.
-            let transitions = self.media_player.as_ref().map_or(0, |mp| mp.transitions());
-            if transitions > self.gst_transitions_seen {
-                self.gst_transitions_seen = transitions;
-                tracing::info!("GStreamer gapless transition observed");
-                return self.handle_gapless_advance();
-            }
-
-            if self.playback_state == PlaybackState::Playing
-                && let Some(pos) = self.media_player.as_ref().and_then(|mp| mp.position_secs())
-            {
-                self.playback_position = pos;
-                // Keep the play-attribution session's high-water mark fresh.
-                if let Some(p) = &mut self.current_play {
-                    p.observe_position(pos);
-                }
-                self.count_listen_in_history();
-                // Drive the karaoke-style highlight in the lyrics view.
-                if matches!(self.view_state, crate::state::ViewState::Lyrics)
-                    && let (Some(track), Some(lyrics)) =
-                        (self.playback_queue.get(self.playback_queue_index), self.selected_track_lyrics.as_ref())
-                    && self.selected_lyrics_track.as_ref().is_some_and(|t| t.id == track.id)
-                {
-                    let next = lyrics.line_index_at(pos);
-                    if next != self.current_lyric_index {
-                        self.current_lyric_index = next;
-                    }
-                }
-            }
-
-            if ended {
-                tracing::info!("GStreamer audio ended (errored={errored}, eos={eos}, state={:?})", self.playback_state);
-                // A download failure mid-track is usually an expired stream
-                // rather than a finished one, so try a fresh URL before
-                // treating it as the end and moving the queue on.
-                if errored
-                    && !eos
-                    && let Some(task) = self.remint_current_stream(self.playback_position)
-                {
-                    return task;
-                }
-                self.media_player = None;
-                match self.loop_status {
-                    LoopStatus::Track => {
-                        return self.play_track_at_index(self.playback_queue_index);
-                    }
-                    _ => {
-                        let next_index = self.playback_queue_index + 1;
-                        if next_index < self.playback_queue.len() {
-                            return Task::done(cosmic::Action::App(Message::NextTrack));
-                        } else if self.loop_status == LoopStatus::Playlist {
-                            self.playback_queue_index = 0;
-                            return self.play_track_at_index(0);
-                        } else {
-                            self.playback_state = PlaybackState::Stopped;
-                            self.now_playing = None;
-                            self.visualizer_state.set_active(false);
-                        }
-                    }
-                }
-            }
-
-            // Volume-bar auto-hide (mirrors the audio tail).
-            if let Some(shown_at) = self.volume_bar_shown_at
-                && shown_at.elapsed() > Duration::from_millis(1000)
-            {
-                self.show_volume_bar = false;
-                self.volume_bar_shown_at = None;
-            }
-            return Task::none();
+            return self.tick_audio();
         }
 
         // Check if volume bar should be hidden (after ~1 second)
-        if self.show_volume_bar
-            && let Some(shown_at) = self.volume_bar_shown_at
+        if self.show_volume_bar {
+            self.hide_volume_bar_when_due();
+        }
+
+        Task::none()
+    }
+
+    /// A tick while a video plays inline: the position comes from the
+    /// GStreamer pipeline, and the queue moves on when the stream ends.
+    fn tick_video(&mut self) -> Task<cosmic::Action<Message>> {
+        self.follow_video_position();
+        let ended = self.video_player.as_ref().is_some_and(|v| v.is_eos() || v.poll());
+        if ended {
+            self.stop_video();
+            if let Some(task) = self.move_on_after_the_end() {
+                return task;
+            }
+            // Video playlist ended: close the pop-out window if it's open.
+            self.close_video_window_if_open();
+            return Task::none();
+        }
+        self.hide_volume_bar_when_due();
+        Task::none()
+    }
+
+    /// Take the playback position from the playing video.
+    fn follow_video_position(&mut self) {
+        if self.playback_state == PlaybackState::Playing
+            && let Some(video) = &self.video_player
+            && let Some(pos) = video.position_secs()
+        {
+            // After a pop-in we hold the slider at the resume target until
+            // the deferred seek lands (the pipeline reports ~0 until then),
+            // with a timeout fallback so a failed seek can't freeze it.
+            match self.video_resume_target {
+                Some((target, since)) if pos + 1.0 < target && since.elapsed() < Duration::from_secs(6) => {
+                    self.playback_position = target;
+                }
+                Some(_) => {
+                    self.video_resume_target = None;
+                    self.playback_position = pos;
+                }
+                None => {
+                    self.playback_position = pos;
+                }
+            }
+        }
+    }
+
+    /// A tick while audio plays: the position comes from the GStreamer
+    /// pipeline, and the queue moves on when the stream ends.
+    fn tick_audio(&mut self) -> Task<cosmic::Action<Message>> {
+        // Drain the bus first so EOS/errors/transitions are observed.
+        let errored = self.media_player.as_ref().is_some_and(|mp| mp.poll());
+        let eos = self.media_player.as_ref().is_some_and(|mp| mp.is_eos());
+        let ended = errored || eos;
+
+        // Gapless transition: a staged next track started playing without
+        // a pipeline rebuild. Advance the queue + metadata to match.
+        let transitions = self.media_player.as_ref().map_or(0, |mp| mp.transitions());
+        if transitions > self.gst_transitions_seen {
+            self.gst_transitions_seen = transitions;
+            tracing::info!("GStreamer gapless transition observed");
+            return self.handle_gapless_advance();
+        }
+
+        self.follow_audio_position();
+
+        if ended {
+            tracing::info!("GStreamer audio ended (errored={errored}, eos={eos}, state={:?})", self.playback_state);
+            // A download failure mid-track is usually an expired stream
+            // rather than a finished one, so try a fresh URL before
+            // treating it as the end and moving the queue on.
+            if errored
+                && !eos
+                && let Some(task) = self.remint_current_stream(self.playback_position)
+            {
+                return task;
+            }
+            self.media_player = None;
+            if let Some(task) = self.move_on_after_the_end() {
+                return task;
+            }
+        }
+
+        self.hide_volume_bar_when_due();
+        Task::none()
+    }
+
+    /// Take the playback position from the playing audio, and with it
+    /// what follows the position: the listen being counted and the line
+    /// of the lyrics that is sung.
+    fn follow_audio_position(&mut self) {
+        if self.playback_state == PlaybackState::Playing
+            && let Some(pos) = self.media_player.as_ref().and_then(|mp| mp.position_secs())
+        {
+            self.playback_position = pos;
+            // Keep the play-attribution session's high-water mark fresh.
+            if let Some(p) = &mut self.current_play {
+                p.observe_position(pos);
+            }
+            self.count_listen_in_history();
+            // Drive the karaoke-style highlight in the lyrics view.
+            if matches!(self.view_state, crate::state::ViewState::Lyrics)
+                && let (Some(track), Some(lyrics)) =
+                    (self.playback_queue.get(self.playback_queue_index), self.selected_track_lyrics.as_ref())
+                && self.selected_lyrics_track.as_ref().is_some_and(|t| t.id == track.id)
+            {
+                let next = lyrics.line_index_at(pos);
+                if next != self.current_lyric_index {
+                    self.current_lyric_index = next;
+                }
+            }
+        }
+    }
+
+    /// What follows the end of what was playing, by the repeat mode: the
+    /// same track again, the next of the queue, or the queue from its
+    /// start. `None` when the queue is at its end and nothing follows:
+    /// playback is then stopped.
+    fn move_on_after_the_end(&mut self) -> Option<Task<cosmic::Action<Message>>> {
+        if self.loop_status == LoopStatus::Track {
+            return Some(self.play_track_at_index(self.playback_queue_index));
+        }
+        let next_index = self.playback_queue_index + 1;
+        if next_index < self.playback_queue.len() {
+            return Some(Task::done(cosmic::Action::App(Message::NextTrack)));
+        }
+        if self.loop_status == LoopStatus::Playlist {
+            self.playback_queue_index = 0;
+            return Some(self.play_track_at_index(0));
+        }
+        self.playback_state = PlaybackState::Stopped;
+        self.now_playing = None;
+        self.visualizer_state.set_active(false);
+        None
+    }
+
+    /// Hide the volume bar a second after it was last shown.
+    fn hide_volume_bar_when_due(&mut self) {
+        if let Some(shown_at) = self.volume_bar_shown_at
             && shown_at.elapsed() > Duration::from_millis(1000)
         {
             self.show_volume_bar = false;
             self.volume_bar_shown_at = None;
         }
-
-        Task::none()
     }
 
     /// Handle volume adjustment from mouse wheel on panel button
@@ -1564,6 +1604,71 @@ mod gapless_tests {
         app.next_stream_quality = served("LOW");
         drop(app.handle_stop_playback());
         assert_eq!(app.next_stream_quality, None);
+    }
+}
+
+#[cfg(test)]
+mod end_of_track_tests {
+    use super::{AppModel, LoopStatus, NowPlaying, PlaybackState, Track};
+    use cosmic::Application;
+
+    /// A model playing the track at `index` of a queue of three.
+    fn playing(index: usize, repeat: LoopStatus) -> AppModel {
+        let (mut app, startup) = AppModel::init(cosmic::Core::default(), ());
+        drop(startup);
+        app.playback_queue = ["1", "2", "3"].map(|id| Track { id: id.into(), duration: 200, ..Track::default() }).to_vec();
+        app.playback_queue_index = index;
+        app.loop_status = repeat;
+        app.shuffle_enabled = false;
+        app.playback_state = PlaybackState::Playing;
+        app.now_playing = Some(NowPlaying::default());
+        app
+    }
+
+    #[tokio::test]
+    async fn what_follows_the_end_of_a_track_is_by_the_repeat_mode() {
+        let mut again = playing(1, LoopStatus::Track);
+        assert!(again.move_on_after_the_end().is_some(), "the same track again");
+        assert_eq!(again.playback_queue_index, 1);
+
+        let mut next = playing(1, LoopStatus::None);
+        assert!(next.move_on_after_the_end().is_some(), "the next of the queue");
+        assert_eq!(next.playback_queue_index, 1, "which the message it sends moves to");
+
+        let mut round = playing(2, LoopStatus::Playlist);
+        assert!(round.move_on_after_the_end().is_some(), "the queue from its start");
+        assert_eq!(round.playback_queue_index, 0);
+    }
+
+    #[tokio::test]
+    async fn at_the_end_of_the_queue_nothing_follows_and_playback_is_stopped() {
+        let mut app = playing(2, LoopStatus::None);
+        assert!(app.move_on_after_the_end().is_none());
+        assert_eq!(app.playback_state, PlaybackState::Stopped);
+        assert!(app.now_playing.is_none());
+        assert_eq!(app.playback_queue_index, 2);
+    }
+
+    #[tokio::test]
+    async fn the_playback_mode_goes_round_from_off_to_shuffle_to_repeat_all_to_repeat_track() {
+        let mut app = playing(0, LoopStatus::None);
+        let mut seen = Vec::new();
+        for _ in 0..4 {
+            drop(app.handle_cycle_playback_mode());
+            seen.push((app.shuffle_enabled, app.loop_status));
+        }
+        assert_eq!(
+            seen,
+            [(true, LoopStatus::None), (false, LoopStatus::Playlist), (false, LoopStatus::Track), (false, LoopStatus::None)]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_repeat_mode_that_is_already_set_tells_nobody() {
+        let mut app = playing(0, LoopStatus::Track);
+        assert_eq!(app.handle_set_loop_status(LoopStatus::Track).units(), 0);
+        drop(app.handle_set_loop_status(LoopStatus::Playlist));
+        assert_eq!(app.loop_status, LoopStatus::Playlist);
     }
 }
 

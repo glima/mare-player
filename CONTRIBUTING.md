@@ -80,7 +80,7 @@ but a reader.
 ## Before opening a pull request
 
 ```sh
-just check          # clippy -D warnings, unused deps, docs, security audit, i18n
+just check          # clippy -D warnings, complexity, unused deps, docs, security audit, i18n
 just test-matrix    # tests for both feature sets
 cargo fmt --all     # or `just fmt`
 ```
@@ -92,6 +92,12 @@ cargo fmt --all     # or `just fmt`
   `Cargo.toml`). Test code may relax them with a crate-level `#![allow]`;
   `src/` should not. If you need one, the exception belongs in a comment
   saying why it is safe.
+- **`just complexity`** fails on a function or closure, in either crate,
+  with a cyclomatic complexity over 20. A function's number is its own: a
+  closure in it is measured for itself. What is over the ceiling and let
+  be is listed, with why, in `tools/complexity/exempt.toml`. It
+  needs `rust-code-analysis-cli` built from its repository (the release on
+  crates.io cannot parse async closures), and is skipped without it.
 - **`cargo machete`** fails on dependencies nothing imports.
 - **`cog check`** fails on a commit message that isn't a Conventional
   Commit — see below.

@@ -331,6 +331,16 @@ impl AppModel {
             return page.push(scrollable_element(self.track_list(opts), self.list_reports_scroll())).into();
         }
 
+        page.push(scrollable_list(self.stats_list_rows(stats, list), self.list_reports_scroll())).into()
+    }
+
+    /// The rows of a list of the stats that is not one of tracks: artists,
+    /// albums, genres, or what was played from.
+    fn stats_list_rows<'a>(
+        &'a self,
+        stats: &'a crate::tidal::play_stats::ListeningStats,
+        list: StatsList,
+    ) -> widget::Column<'a, Message, cosmic::Theme> {
         let plays = |plays: u32| fl!("play-count", count = plays);
         let tracks = |tracks: u32| fl!("track-count", count = tracks);
         let icon = list_icon(list);
@@ -379,27 +389,27 @@ impl AppModel {
             }
             StatsList::Sources => {
                 for source in &stats.sources {
-                    let (id, name) = (source.id.clone(), source.name.clone());
-                    // What it is shows where its cover is not there.
-                    let (icon, open) = match source.kind {
-                        PlaybackSourceKind::Album => ("media-optical-symbolic", Message::ShowAlbumDetailById(id)),
-                        PlaybackSourceKind::Artist => ("system-users-symbolic", Message::ShowArtistDetail(id)),
-                        PlaybackSourceKind::Mix => ("view-refresh-symbolic", Message::ShowMixDetail(id, name)),
-                        _ => ("folder-music-symbolic", Message::ShowPlaylistDetail(id, name)),
-                    };
-                    rows = rows.push(self.stats_row(
-                        source.cover_url.as_deref(),
-                        icon,
-                        source.name.clone(),
-                        plays(source.plays),
-                        open,
-                    ));
+                    rows = rows.push(self.stats_source_row(source));
                 }
             }
             // The lists of tracks were drawn above.
             StatsList::MostPlayed | StatsList::Skipped | StatsList::NotFavorites | StatsList::Forgotten => {}
         }
-        page.push(scrollable_list(rows, self.list_reports_scroll())).into()
+        rows
+    }
+
+    /// The row of something that was played from: an album, an artist, a
+    /// mix or a playlist, which the row opens.
+    fn stats_source_row<'a>(&self, source: &crate::tidal::play_stats::SourceTally) -> Element<'a, Message> {
+        let (id, name) = (source.id.clone(), source.name.clone());
+        // What it is shows where its cover is not there.
+        let (icon, open) = match source.kind {
+            PlaybackSourceKind::Album => ("media-optical-symbolic", Message::ShowAlbumDetailById(id)),
+            PlaybackSourceKind::Artist => ("system-users-symbolic", Message::ShowArtistDetail(id)),
+            PlaybackSourceKind::Mix => ("view-refresh-symbolic", Message::ShowMixDetail(id, name)),
+            _ => ("folder-music-symbolic", Message::ShowPlaylistDetail(id, name)),
+        };
+        self.stats_row(source.cover_url.as_deref(), icon, source.name.clone(), fl!("play-count", count = source.plays), open)
     }
 }
 

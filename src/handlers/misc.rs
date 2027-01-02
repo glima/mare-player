@@ -244,6 +244,61 @@ impl AppModel {
         self.loaded_images.note_failed(url, std::time::Instant::now());
     }
 
+    /// The cache database finished opening, or failed to. Open, it is
+    /// given to the image cache and the play history it holds is read;
+    /// failed, the error banner says what is not saved this session.
+    pub fn handle_cache_db_ready(&mut self, result: Result<crate::cache::Db, String>) -> Task<cosmic::Action<Message>> {
+        match result {
+            Ok(db) => {
+                tracing::info!("cache database ready");
+                self.image_cache.set_db(db.clone());
+                self.cache_db = Some(db.clone());
+                // Load the play history the database holds.
+                Task::perform(async move { load_play_history(&db).await }, |entries| {
+                    cosmic::Action::App(Message::PlayHistoryLoaded(entries))
+                })
+            }
+            Err(e) => {
+                // Surface the failure instead of silently losing data.
+                // By far the most common cause is a stale second Maré
+                // instance still holding turso's exclusive file lock
+                // (e.g. after removing + re-adding the applet, which
+                // doesn't reliably kill the old process).
+                self.error_message = Some(if e.to_lowercase().contains("lock") {
+                    "Cache locked by another Maré instance — history & images won't be \
+                     saved. Close the duplicate applet and reopen."
+                        .to_string()
+                } else {
+                    "Cache unavailable — history and images won't be saved this session.".to_string()
+                });
+                Task::none()
+            }
+        }
+    }
+
+    /// The play history the cache database holds was read. The view that
+    /// waited for the database is shown what it has.
+    pub fn handle_play_history_loaded(
+        &mut self,
+        entries: Vec<crate::tidal::play_history::HistoryEntry>,
+    ) -> Task<cosmic::Action<Message>> {
+        // Adopt the persisted history only if nothing has been recorded
+        // yet this session, so we never clobber an in-session play that
+        // happened during the brief window before the DB opened.
+        if self.play_history.is_empty() && !entries.is_empty() {
+            self.play_history.set_entries(entries);
+        }
+        // The database is open now: what waited for it can be shown.
+        match self.view_state {
+            ViewState::History => {
+                self.rebuild_history_track_list();
+                Task::none()
+            }
+            ViewState::Stats | ViewState::StatsList(_) => self.load_stats(),
+            _ => Task::none(),
+        }
+    }
+
     /// Handle clear play history
     pub fn handle_clear_history(&mut self) {
         tracing::info!("Clearing play history");
@@ -522,96 +577,88 @@ impl AppModel {
     pub fn handle_mpris_command(&mut self, cmd: MprisCommand) -> Task<cosmic::Action<Message>> {
         tracing::debug!("Received MPRIS command: {:?}", cmd);
         match cmd {
-            MprisCommand::Play => {
-                if self.playback_state == crate::tidal::player::PlaybackState::Paused {
-                    return Task::done(cosmic::Action::App(Message::TogglePlayPause));
-                }
-            }
-            MprisCommand::Pause => {
-                if self.playback_state == crate::tidal::player::PlaybackState::Playing {
-                    return Task::done(cosmic::Action::App(Message::TogglePlayPause));
-                }
-            }
-            MprisCommand::PlayPause => {
-                return Task::done(cosmic::Action::App(Message::TogglePlayPause));
-            }
-            MprisCommand::Stop => {
-                return Task::done(cosmic::Action::App(Message::StopPlayback));
-            }
-            MprisCommand::Next => {
-                return Task::done(cosmic::Action::App(Message::NextTrack));
-            }
-            MprisCommand::Previous => {
-                return Task::done(cosmic::Action::App(Message::PreviousTrack));
-            }
-            MprisCommand::Seek(position_us) => {
-                // Convert microseconds to percentage
-                if let Some(np) = &self.now_playing
-                    && np.duration > 0.0
-                {
-                    let position_secs = position_us as f64 / 1_000_000.0;
-                    let percent = (position_secs / np.duration) * 100.0;
-                    return Task::done(cosmic::Action::App(Message::SeekTo(percent)));
-                }
-            }
-            MprisCommand::SetPosition(track_id, position_us) => {
-                // Verify track ID matches current track
-                if let Some(np) = &self.now_playing
-                    && np.track_id == track_id
-                    && np.duration > 0.0
-                {
-                    let position_secs = position_us as f64 / 1_000_000.0;
-                    let percent = (position_secs / np.duration) * 100.0;
-                    return Task::done(cosmic::Action::App(Message::SeekTo(percent)));
-                }
-            }
-            MprisCommand::Raise => {
-                // Panel-applet mode: toggles the popup window.
-                // Standalone mode: no-op (the window is already visible).
-                return Task::done(cosmic::Action::App(Message::TogglePopup));
-            }
+            MprisCommand::Play => self.mpris_toggle_when(PlaybackState::Paused),
+            MprisCommand::Pause => self.mpris_toggle_when(PlaybackState::Playing),
+            MprisCommand::PlayPause => Task::done(cosmic::Action::App(Message::TogglePlayPause)),
+            MprisCommand::Stop => Task::done(cosmic::Action::App(Message::StopPlayback)),
+            MprisCommand::Next => Task::done(cosmic::Action::App(Message::NextTrack)),
+            MprisCommand::Previous => Task::done(cosmic::Action::App(Message::PreviousTrack)),
+            MprisCommand::Seek(position_us) => self.mpris_seek(None, position_us),
+            MprisCommand::SetPosition(track_id, position_us) => self.mpris_seek(Some(track_id), position_us),
+            // Panel-applet mode: toggles the popup window.
+            // Standalone mode: no-op (the window is already visible).
+            MprisCommand::Raise => Task::done(cosmic::Action::App(Message::TogglePopup)),
             MprisCommand::Quit => {
                 // Request application quit
                 tracing::info!("MPRIS quit requested");
                 // For now, just stop playback
-                return Task::done(cosmic::Action::App(Message::StopPlayback));
+                Task::done(cosmic::Action::App(Message::StopPlayback))
             }
-            MprisCommand::OpenUri(uri) => {
-                return self.handle_mpris_open_uri(uri);
-            }
-            MprisCommand::SetVolume(volume) => {
-                let delta = (volume as f32) - self.volume_level;
-                if delta.abs() > f32::EPSILON {
-                    return self.handle_adjust_volume(delta);
-                }
-            }
-            MprisCommand::SetShuffle(enabled) => {
-                if enabled != self.shuffle_enabled {
-                    return Task::done(cosmic::Action::App(Message::ToggleShuffle));
-                }
-            }
-            MprisCommand::SetLoopStatus(status) => {
-                if status != self.loop_status {
-                    self.loop_status = status;
-                    return self.update_mpris_state();
-                }
-            }
-            MprisCommand::GoTo(track_path) => {
-                // The object path encodes the queue index as a suffix:
-                //   /org/mpris/MediaPlayer2/track/{track_id}_{queue_index}
-                // Parse the index out and jump to it.
-                if let Some(suffix) = track_path.rsplit('/').next()
-                    && let Some(idx_str) = suffix.rsplit('_').next()
-                    && let Ok(index) = idx_str.parse::<usize>()
-                    && index < self.playback_queue.len()
-                {
-                    tracing::info!("MPRIS GoTo: jumping to queue index {} (path: {})", index, track_path);
-                    self.playback_queue_index = index;
-                    return self.play_track_at_index(index);
-                }
-                tracing::warn!("MPRIS GoTo: unrecognised track path: {}", track_path);
-            }
+            MprisCommand::OpenUri(uri) => self.handle_mpris_open_uri(uri),
+            MprisCommand::SetVolume(volume) => self.mpris_set_volume(volume),
+            MprisCommand::SetShuffle(enabled) => self.mpris_set_shuffle(enabled),
+            MprisCommand::SetLoopStatus(status) => self.handle_set_loop_status(status),
+            MprisCommand::GoTo(track_path) => self.mpris_go_to(track_path),
         }
+    }
+
+    /// MPRIS `Play` and `Pause`: toggle when playback is in `state`, the one
+    /// the command leaves, and do nothing otherwise.
+    fn mpris_toggle_when(&self, state: PlaybackState) -> Task<cosmic::Action<Message>> {
+        if self.playback_state == state {
+            return Task::done(cosmic::Action::App(Message::TogglePlayPause));
+        }
+        Task::none()
+    }
+
+    /// MPRIS `Seek` and `SetPosition`: go to `position_us` microseconds
+    /// into what is playing. `SetPosition` names the track it means, and
+    /// is dropped when another one is playing.
+    fn mpris_seek(&self, track_id: Option<String>, position_us: i64) -> Task<cosmic::Action<Message>> {
+        if let Some(np) = &self.now_playing
+            && track_id.is_none_or(|id| np.track_id == id)
+            && np.duration > 0.0
+        {
+            // Convert microseconds to percentage
+            let position_secs = position_us as f64 / 1_000_000.0;
+            let percent = (position_secs / np.duration) * 100.0;
+            return Task::done(cosmic::Action::App(Message::SeekTo(percent)));
+        }
+        Task::none()
+    }
+
+    /// MPRIS `Volume`: set the volume to `volume`, if that changes it.
+    fn mpris_set_volume(&mut self, volume: f64) -> Task<cosmic::Action<Message>> {
+        let delta = (volume as f32) - self.volume_level;
+        if delta.abs() > f32::EPSILON {
+            return self.handle_adjust_volume(delta);
+        }
+        Task::none()
+    }
+
+    /// MPRIS `Shuffle`: turn shuffle on or off, if that changes it.
+    fn mpris_set_shuffle(&self, enabled: bool) -> Task<cosmic::Action<Message>> {
+        if enabled != self.shuffle_enabled {
+            return Task::done(cosmic::Action::App(Message::ToggleShuffle));
+        }
+        Task::none()
+    }
+
+    /// MPRIS `GoTo`: play the track of the queue that `track_path` names.
+    fn mpris_go_to(&mut self, track_path: String) -> Task<cosmic::Action<Message>> {
+        // The object path encodes the queue index as a suffix:
+        //   /org/mpris/MediaPlayer2/track/{track_id}_{queue_index}
+        // Parse the index out and jump to it.
+        if let Some(suffix) = track_path.rsplit('/').next()
+            && let Some(idx_str) = suffix.rsplit('_').next()
+            && let Ok(index) = idx_str.parse::<usize>()
+            && index < self.playback_queue.len()
+        {
+            tracing::info!("MPRIS GoTo: jumping to queue index {} (path: {})", index, track_path);
+            self.playback_queue_index = index;
+            return self.play_track_at_index(index);
+        }
+        tracing::warn!("MPRIS GoTo: unrecognised track path: {}", track_path);
         Task::none()
     }
 
@@ -886,6 +933,85 @@ impl AppModel {
             Err(e) => {
                 tracing::error!("Failed to save screenshot to {}: {e}", path.display());
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod mpris_command_tests {
+    use super::{AppModel, LoopStatus, MprisCommand, PlaybackState, Track};
+    use crate::tidal::player::NowPlaying;
+    use cosmic::Application;
+
+    /// A model playing the first of a queue of two, a track of 200 seconds.
+    fn playing() -> AppModel {
+        let (mut app, startup) = AppModel::init(cosmic::Core::default(), ());
+        drop(startup);
+        app.playback_queue = ["1", "2"].map(|id| Track { id: id.into(), duration: 200, ..Track::default() }).to_vec();
+        app.playback_queue_index = 0;
+        app.loop_status = LoopStatus::None;
+        app.shuffle_enabled = false;
+        app.playback_state = PlaybackState::Playing;
+        app.now_playing = Some(NowPlaying { track_id: "1".into(), duration: 200.0, ..NowPlaying::default() });
+        app
+    }
+
+    /// Whether `command` comes to anything being done.
+    fn acts(app: &mut AppModel, command: MprisCommand) -> bool {
+        app.handle_mpris_command(command).units() > 0
+    }
+
+    #[tokio::test]
+    async fn play_and_pause_act_only_where_they_change_something() {
+        let mut app = playing();
+        assert!(!acts(&mut app, MprisCommand::Play), "it is playing");
+        assert!(acts(&mut app, MprisCommand::Pause));
+        assert!(acts(&mut app, MprisCommand::PlayPause));
+        app.playback_state = PlaybackState::Paused;
+        assert!(acts(&mut app, MprisCommand::Play));
+        assert!(!acts(&mut app, MprisCommand::Pause), "it is paused");
+        assert!(acts(&mut app, MprisCommand::PlayPause));
+    }
+
+    #[tokio::test]
+    async fn a_position_is_gone_to_in_the_track_it_names_and_in_no_other() {
+        let mut app = playing();
+        assert!(acts(&mut app, MprisCommand::Seek(60_000_000)));
+        assert!(acts(&mut app, MprisCommand::SetPosition("1".into(), 60_000_000)));
+        assert!(!acts(&mut app, MprisCommand::SetPosition("2".into(), 60_000_000)), "another track is playing");
+
+        // A track whose length is not known has no position to go to.
+        if let Some(np) = app.now_playing.as_mut() {
+            np.duration = 0.0;
+        }
+        assert!(!acts(&mut app, MprisCommand::Seek(60_000_000)));
+        assert!(!acts(&mut app, MprisCommand::SetPosition("1".into(), 60_000_000)));
+
+        app.now_playing = None;
+        assert!(!acts(&mut app, MprisCommand::Seek(60_000_000)), "nothing is playing");
+    }
+
+    #[tokio::test]
+    async fn a_setting_that_is_already_so_is_left_alone() {
+        let mut app = playing();
+        assert!(!acts(&mut app, MprisCommand::SetShuffle(false)));
+        assert!(acts(&mut app, MprisCommand::SetShuffle(true)));
+        assert!(!acts(&mut app, MprisCommand::SetLoopStatus(LoopStatus::None)));
+        drop(app.handle_mpris_command(MprisCommand::SetLoopStatus(LoopStatus::Playlist)));
+        assert_eq!(app.loop_status, LoopStatus::Playlist);
+        let level = f64::from(app.volume_level);
+        assert!(!acts(&mut app, MprisCommand::SetVolume(level)));
+    }
+
+    #[tokio::test]
+    async fn go_to_plays_the_track_of_the_queue_its_path_ends_in() {
+        let mut app = playing();
+        assert!(acts(&mut app, MprisCommand::GoTo("/org/mpris/MediaPlayer2/track/2_1".into())));
+        assert_eq!(app.playback_queue_index, 1);
+
+        for unknown in ["/org/mpris/MediaPlayer2/track/9_7", "/org/mpris/MediaPlayer2/track/NoTrack", ""] {
+            assert!(!acts(&mut app, MprisCommand::GoTo(unknown.into())), "{unknown}");
+            assert_eq!(app.playback_queue_index, 1, "{unknown}");
         }
     }
 }
