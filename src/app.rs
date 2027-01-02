@@ -31,6 +31,16 @@ pub use crate::state::{AppModel, ViewState};
 /// Roughly two screenfuls of rows.
 pub(crate) const THUMBNAIL_REQUEST_QUEUE: usize = 24;
 
+/// Do `$done`, which starts nothing: what it leaves to be done is no
+/// task. For the arms of `update` that have one thing to do and nothing to
+/// wait for, which is a line each that way.
+macro_rules! quiet {
+    ($done:expr) => {{
+        $done;
+        Task::none()
+    }};
+}
+
 impl cosmic::Application for AppModel {
     type Executor = cosmic::executor::Default;
 
@@ -567,33 +577,18 @@ impl cosmic::Application for AppModel {
         match message {
             // Misc handlers - startup and config
             Message::SubscriptionChannel => self.handle_subscription_channel(),
-            Message::UpdateConfig(config) => {
-                self.handle_update_config(config);
-                Task::none()
-            }
+            Message::UpdateConfig(config) => quiet!(self.handle_update_config(config)),
 
             // Navigation handlers
             Message::TogglePopup => self.handle_toggle_popup(),
-            Message::PopupClosed(id) => {
-                self.handle_popup_closed(id);
-                Task::none()
-            }
-            Message::PopupOpened(id) => {
-                self.handle_popup_opened(id);
-                Task::none()
-            }
-            Message::ShowMain => {
-                self.handle_show_main();
-                Task::none()
-            }
+            Message::PopupClosed(id) => quiet!(self.handle_popup_closed(id)),
+            Message::PopupOpened(id) => quiet!(self.handle_popup_opened(id)),
+            Message::ShowMain => quiet!(self.handle_show_main()),
             Message::ShowSearch => self.handle_show_search(),
             Message::ShowSettings => self.handle_show_settings(),
             Message::ShowHistory => self.handle_show_history(),
             Message::ShowStats => self.handle_show_stats(),
-            Message::ShowStatsList(list) => {
-                self.handle_show_stats_list(list);
-                Task::none()
-            }
+            Message::ShowStatsList(list) => quiet!(self.handle_show_stats_list(list)),
             Message::ToggleHistoryFilter => self.handle_toggle_history_filter(),
             Message::HistoryFilterChanged(query) => {
                 self.history_filter_query = query;
@@ -623,14 +618,8 @@ impl cosmic::Application for AppModel {
             // Auth handlers
             Message::StartLogin => self.handle_start_login(),
             Message::LoginUrlReceived(result) => self.handle_login_url_received(result),
-            Message::OpenLoginUrl => {
-                self.handle_open_login_url();
-                Task::none()
-            }
-            Message::LoginRedirectUrlChanged(url) => {
-                self.login_redirect_url = url;
-                Task::none()
-            }
+            Message::OpenLoginUrl => quiet!(self.handle_open_login_url()),
+            Message::LoginRedirectUrlChanged(url) => quiet!(self.login_redirect_url = url),
             Message::SubmitLoginRedirectUrl => self.handle_submit_login_redirect_url(),
             Message::LoginUriServiceStarted(result) => self.handle_login_uri_service_started(result),
             Message::LoginCallbackUri(uri) => self.handle_login_callback_uri(uri),
@@ -650,17 +639,11 @@ impl cosmic::Application for AppModel {
             // Data handlers - track lyrics
             Message::ShowLyrics(track) => self.handle_show_lyrics(track),
             Message::TrackLyricsLoaded(result) => self.handle_track_lyrics_loaded(result),
-            Message::NowPlayingLyricsChecked(track_id, has) => {
-                self.handle_now_playing_lyrics_checked(track_id, has);
-                Task::none()
-            }
+            Message::NowPlayingLyricsChecked(track_id, has) => quiet!(self.handle_now_playing_lyrics_checked(track_id, has)),
 
             // Data handlers - track credits
             Message::ShowCredits(track) => self.handle_show_credits(track),
-            Message::TrackCreditsLoaded(result) => {
-                self.handle_track_credits_loaded(result);
-                Task::none()
-            }
+            Message::TrackCreditsLoaded(result) => quiet!(self.handle_track_credits_loaded(result)),
 
             // Data handlers - track detail (recommendations)
             Message::ShowTrackDetail(track) => self.handle_show_track_detail(track),
@@ -697,8 +680,7 @@ impl cosmic::Application for AppModel {
             Message::PlaylistTracksLoaded(result) => self.handle_playlist_tracks_loaded(result),
             Message::GeneratePlaylistThumbnails => self.handle_generate_playlist_thumbnails(),
             Message::PlaylistThumbnailGenerated(uuid, width, height, pixels) => {
-                self.handle_playlist_thumbnail_generated(uuid, width, height, pixels);
-                Task::none()
+                quiet!(self.handle_playlist_thumbnail_generated(uuid, width, height, pixels))
             }
 
             // Data handlers - albums
@@ -706,10 +688,7 @@ impl cosmic::Application for AppModel {
             Message::AlbumsLoaded(result) => self.handle_albums_loaded(result),
             Message::AlbumTracksLoaded(result) => self.handle_album_tracks_loaded(result),
             Message::AlbumInfoLoaded(result) => self.handle_album_info_loaded(result),
-            Message::AlbumReviewLoaded(result) => {
-                self.handle_album_review_loaded(result);
-                Task::none()
-            }
+            Message::AlbumReviewLoaded(result) => quiet!(self.handle_album_review_loaded(result)),
 
             // Data handlers - artist detail
             Message::ArtistInfoLoaded(result) => self.handle_artist_info_loaded(result),
@@ -721,60 +700,30 @@ impl cosmic::Application for AppModel {
             Message::LoadFavoriteTracks => self.handle_load_favorite_tracks(),
             Message::FavoriteTracksLoaded(result) => self.handle_favorite_tracks_loaded(result),
             Message::ToggleFavorite(track) => self.handle_toggle_favorite(track),
-            Message::SortFavoriteTracks(key) => {
-                self.handle_sort_favorite_tracks(key);
-                Task::none()
-            }
-            Message::SortFavoriteAlbums(key) => {
-                self.handle_sort_favorite_albums(key);
-                Task::none()
-            }
-            Message::SortFollowedArtists(key) => {
-                self.handle_sort_followed_artists(key);
-                Task::none()
-            }
-            Message::SortPlaylists(key) => {
-                self.handle_sort_playlists(key);
-                Task::none()
-            }
-            Message::SortMixes(key) => {
-                self.handle_sort_mixes(key);
-                Task::none()
-            }
-            Message::FavoriteToggled(result) => {
-                self.handle_favorite_toggled(result);
-                Task::none()
-            }
+            Message::SortFavoriteTracks(key) => quiet!(self.handle_sort_favorite_tracks(key)),
+            Message::SortFavoriteAlbums(key) => quiet!(self.handle_sort_favorite_albums(key)),
+            Message::SortFollowedArtists(key) => quiet!(self.handle_sort_followed_artists(key)),
+            Message::SortPlaylists(key) => quiet!(self.handle_sort_playlists(key)),
+            Message::SortMixes(key) => quiet!(self.handle_sort_mixes(key)),
+            Message::FavoriteToggled(result) => quiet!(self.handle_favorite_toggled(result)),
             Message::ToggleFavoritePlaylist(uuid, title) => self.handle_toggle_favorite_playlist(uuid, title),
             Message::FavoritePlaylistToggled(result) => self.handle_favorite_playlist_toggled(result),
             Message::ToggleFavoriteAlbum(album) => self.handle_toggle_favorite_album(album),
-            Message::FavoriteAlbumToggled(result) => {
-                self.handle_favorite_album_toggled(result);
-                Task::none()
-            }
+            Message::FavoriteAlbumToggled(result) => quiet!(self.handle_favorite_album_toggled(result)),
             Message::ToggleFollowArtist(artist) => self.handle_toggle_follow_artist(artist),
-            Message::FollowArtistToggled(result) => {
-                self.handle_follow_artist_toggled(result);
-                Task::none()
-            }
+            Message::FollowArtistToggled(result) => quiet!(self.handle_follow_artist_toggled(result)),
 
             // Playback handlers
             Message::PlayTrackList(tracks, index, context) => self.handle_play_track_list(tracks, index, context),
             Message::ShufflePlay(tracks, context) => self.handle_shuffle_play(tracks, context),
             Message::NextTrack => self.handle_next_track(),
             Message::PreviousTrack => self.handle_previous_track(),
-            Message::ToggleShuffle => {
-                self.handle_toggle_shuffle();
-                Task::none()
-            }
+            Message::ToggleShuffle => quiet!(self.handle_toggle_shuffle()),
             Message::CyclePlaybackMode => self.handle_cycle_playback_mode(),
             Message::SetLoopStatus(status) => self.handle_set_loop_status(status),
             Message::PlaybackUrlReceived(version, result) => self.handle_playback_url_received(version, result),
             Message::VideoUrlReceived(version, result) => self.handle_video_url_received(version, result),
-            Message::VideoInteraction => {
-                self.video_controls_shown_at = Some(std::time::Instant::now());
-                Task::none()
-            }
+            Message::VideoInteraction => quiet!(self.video_controls_shown_at = Some(std::time::Instant::now())),
             Message::PreloadNextTrack => self.handle_preload_next_track(),
             Message::ResolvePlaybackDebounced(v) => self.handle_resolve_playback_debounced(v),
             Message::PreloadUrlReceived(result) => self.handle_preload_url_received(result),
@@ -787,82 +736,37 @@ impl cosmic::Application for AppModel {
             Message::PlaybackTick => self.handle_playback_tick(),
 
             // Misc handlers - errors and images
-            Message::ClearError => {
-                self.handle_clear_error();
-                Task::none()
-            }
-            Message::ListScrolled(offset) => {
-                self.list_offset = offset;
-                Task::none()
-            }
-            Message::ClearNote => {
-                self.note = None;
-                Task::none()
-            }
-            Message::UpdateChecked(result) => {
-                self.handle_update_checked(result);
-                Task::none()
-            }
+            Message::ClearError => quiet!(self.handle_clear_error()),
+            Message::ListScrolled(offset) => quiet!(self.list_offset = offset),
+            Message::ClearNote => quiet!(self.note = None),
+            Message::UpdateChecked(result) => quiet!(self.handle_update_checked(result)),
             Message::OpenReleaseNotes => self.handle_open_release_notes(),
-            Message::DismissUpdate => {
-                self.available_update = None;
-                Task::none()
-            }
+            Message::DismissUpdate => quiet!(self.available_update = None),
             Message::SetCheckForUpdates(on) => self.handle_set_check_for_updates(on),
             Message::LoadImage(url) => self.handle_load_image(url),
-            Message::ImageLoaded(url, width, height, pixels) => {
-                self.handle_image_loaded(url, width, height, pixels);
-                Task::none()
-            }
-            Message::ImageLoadFailed(url) => {
-                self.handle_image_load_failed(url);
-                Task::none()
-            }
+            Message::ImageLoaded(url, width, height, pixels) => quiet!(self.handle_image_loaded(url, width, height, pixels)),
+            Message::ImageLoadFailed(url) => quiet!(self.handle_image_load_failed(url)),
 
             // Misc handlers - settings
             Message::SetAudioQuality(quality) => self.handle_set_audio_quality(quality),
-            Message::SetLogLevel(level) => {
-                self.handle_set_log_level(level);
-                Task::none()
-            }
-            Message::ClearHistory => {
-                self.handle_clear_history();
-                Task::none()
-            }
+            Message::SetLogLevel(level) => quiet!(self.handle_set_log_level(level)),
+            Message::ClearHistory => quiet!(self.handle_clear_history()),
 
             // Misc handlers - sharing
-            Message::ShowSharePrompt(track) => {
-                self.handle_show_share_prompt(track);
-                Task::none()
-            }
+            Message::ShowSharePrompt(track) => quiet!(self.handle_show_share_prompt(track)),
             Message::ShareTrack(track_id, track_title, is_video) => self.handle_share_track(track_id, track_title, is_video),
             Message::ShareAlbum(album_id, album_title) => self.handle_share_album(album_id, album_title),
-            Message::CancelShare => {
-                self.handle_cancel_share();
-                Task::none()
-            }
+            Message::CancelShare => quiet!(self.handle_cancel_share()),
 
             // Adding to playlists
             Message::ShowAddToPlaylist(track) => self.handle_show_add_to_playlist(track),
-            Message::NewPlaylistNameChanged(name) => {
-                self.handle_new_playlist_name_changed(name);
-                Task::none()
-            }
-            Message::NewPlaylistPublicChanged(public) => {
-                self.handle_new_playlist_public_changed(public);
-                Task::none()
-            }
+            Message::NewPlaylistNameChanged(name) => quiet!(self.handle_new_playlist_name_changed(name)),
+            Message::NewPlaylistPublicChanged(public) => quiet!(self.handle_new_playlist_public_changed(public)),
             Message::AddToPlaylist(uuid) => self.handle_add_to_playlist(uuid),
             Message::CreatePlaylistWithTrack => self.handle_create_playlist_with_track(),
             Message::AddedToPlaylist(result) => self.handle_added_to_playlist(result),
-            Message::AskDeletePlaylist => {
-                self.confirm_delete_playlist = self.selected_playlist_uuid.clone();
-                Task::none()
-            }
-            Message::CancelDeletePlaylist => {
-                self.confirm_delete_playlist = None;
-                Task::none()
-            }
+            Message::AskDeletePlaylist => quiet!(self.confirm_delete_playlist = self.selected_playlist_uuid.clone()),
+            Message::CancelDeletePlaylist => quiet!(self.confirm_delete_playlist = None),
             Message::DeletePlaylist => self.handle_delete_playlist(),
             Message::PlaylistDeleted(result) => self.handle_playlist_deleted(result),
 
@@ -879,10 +783,7 @@ impl cosmic::Application for AppModel {
                 self.handle_stats_loaded(rows);
                 self.load_track_genres()
             }
-            Message::TrackGenresLoaded(genres) => {
-                self.handle_track_genres_loaded(genres);
-                Task::none()
-            }
+            Message::TrackGenresLoaded(genres) => quiet!(self.handle_track_genres_loaded(genres)),
 
             // Fire-and-forget / cache-miss no-op
             Message::Noop => Task::none(),
@@ -911,20 +812,13 @@ impl cosmic::Application for AppModel {
 
             // Screenshot
             Message::TakeScreenshot => self.handle_take_screenshot(),
-            Message::ScreenshotCaptured(screenshot) => {
-                self.handle_screenshot_captured(screenshot);
-                Task::none()
-            }
+            Message::ScreenshotCaptured(screenshot) => quiet!(self.handle_screenshot_captured(screenshot)),
 
             // Debug / API discovery
             Message::ProbeFeedPage => {
-                tracing::debug!("ProbeFeedPage message received but probe_feed_page is not implemented");
-                Task::none()
+                quiet!(tracing::debug!("ProbeFeedPage message received but probe_feed_page is not implemented"))
             }
-            Message::FeedProbeResult(result) => {
-                self.handle_feed_probe_result(result);
-                Task::none()
-            }
+            Message::FeedProbeResult(result) => quiet!(self.handle_feed_probe_result(result)),
 
             // Wayland surface action forwarding (responsive menu bar popups)
             Message::Surface(action) => cosmic::task::message(cosmic::Action::Surface(action)),
